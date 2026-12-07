@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shudong Yang · Entertainment Computing &amp; Game Design</title>
+<meta name="description" content="Shudong Yang — Lecturer and Master's Supervisor at the School of Art and Design, Dalian Jiaotong University. Web apps, entertainment computing, game AI, and entertainment device design.">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --ink: #12161c;
+    --ink-soft: #3b4450;
+    --muted: #6b7480;
+    --line: #e3e6ea;
+    --paper: #ffffff;
+    --paper-alt: #f7f8fa;
+    --accent: #1c4e80;
+    --accent-soft: #eaf1f8;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    line-height: 1.72;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 28px; }
+
+  /* ---------- Nav ---------- */
+  header.site {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(255, 255, 255, .88);
+    backdrop-filter: saturate(180%) blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  header.site .wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 62px;
+    gap: 20px;
+  }
+  .site-name {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 17px;
+    letter-spacing: .3px;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .site-name:hover { text-decoration: none; color: var(--accent); }
+  nav > span { display: flex; gap: 24px; flex-wrap: wrap; }
+  nav a { font-size: 13.5px; color: var(--muted); letter-spacing: .2px; }
+  nav a:hover { color: var(--ink); text-decoration: none; }
+
+  /* ---------- Sections ---------- */
+  section { padding: 62px 0; border-top: 1px solid var(--line); }
+  section.first { border-top: 0; padding-top: 56px; }
+  .sec-head { margin-bottom: 30px; }
+  .sec-num {
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    font-weight: 600;
+    margin-bottom: 8px;
+    display: block;
+  }
+  h2 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 30px;
+    font-weight: 400;
+    letter-spacing: -.3px;
+  }
+  .sec-desc { color: var(--muted); font-size: 14.5px; margin-top: 8px; }
+
+  /* ---------- Web apps ---------- */
+  .apps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 16px;
+  }
+  .app-card {
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 24px;
+    background: var(--paper);
+    transition: .2s;
+    color: inherit;
+  }
+  .app-card:hover {
+    text-decoration: none;
+    border-color: #c3d4e5;
+    box-shadow: 0 6px 20px rgba(20, 40, 70, .07);
+    transform: translateY(-2px);
+  }
+  .app-ico { font-size: 22px; display: block; margin-bottom: 12px; line-height: 1; }
+  .app-card h4 { font-size: 15.5px; margin-bottom: 6px; color: var(--ink); }
+  .app-card p { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+  .app-card .status {
+    display: inline-block;
+    margin-top: 14px;
+    font-size: 11.5px;
+    letter-spacing: .6px;
+    text-transform: uppercase;
+    color: #9aa4b1;
+  }
+
+  .notice {
+    margin-top: 22px;
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--paper-alt);
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+    padding: 14px 18px;
+  }
+  .notice code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 1px 5px;
+  }
+
+  /* ---------- Intro / About ---------- */
+  .intro-grid {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 44px;
+    align-items: start;
+  }
+  .eyebrow {
+    font-size: 12px;
+    letter-spacing: 2.4px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(34px, 5.5vw, 48px);
+    line-height: 1.15;
+    font-weight: 400;
+    letter-spacing: -.5px;
+    margin-bottom: 18px;
+  }
+  .tagline {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 18px;
+    font-style: italic;
+    color: var(--ink-soft);
+    margin-bottom: 12px;
+  }
+  .affil { color: var(--muted); font-size: 14.5px; margin-bottom: 22px; }
+  .affil strong { color: var(--ink-soft); font-weight: 600; }
+
+  .hero-links { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pill {
+    display: inline-block;
+    font-size: 13px;
+    padding: 7px 15px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--ink-soft);
+    transition: .18s;
+  }
+  .pill:hover {
+    text-decoration: none;
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .monogram {
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    border: 1px solid #d3e0ee;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: Georgia, serif;
+    font-size: 34px;
+    color: var(--accent);
+    letter-spacing: 1px;
+    user-select: none;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 34px 0 0;
+  }
+  .fact { background: var(--paper); padding: 18px 20px; }
+  .fact dt {
+    font-size: 11.5px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .fact dd { font-size: 15px; color: var(--ink); line-height: 1.6; }
+  .fact dd small { color: var(--muted); font-size: 13px; display: block; }
+
+  h3.sub {
+    font-size: 15px;
+    letter-spacing: .4px;
+    color: var(--ink);
+    margin: 34px 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  ul.dash { list-style: none; }
+  ul.dash > li {
+    position: relative;
+    padding-left: 20px;
+    margin-bottom: 10px;
+    color: var(--ink-soft);
+    font-size: 14.8px;
+  }
+  ul.dash > li::before { content: "—"; position: absolute; left: 0; color: #b3bcc7; }
+  ul.dash > li b { color: var(--ink); font-weight: 600; }
+  ul.dash ul { list-style: none; margin-top: 7px; }
+  ul.dash ul li {
+    font-size: 14px;
+    color: var(--muted);
+    padding-left: 16px;
+    position: relative;
+    margin-bottom: 5px;
+  }
+  ul.dash ul li::before { content: "·"; position: absolute; left: 4px; font-weight: 700; }
+
+  /* ---------- Research ---------- */
+  .research-block {
+    background: var(--paper-alt);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 24px 26px;
+    margin-bottom: 16px;
+  }
+  .research-block h4 { font-size: 16.5px; font-weight: 600; margin-bottom: 4px; color: var(--ink); }
+  .research-block .kicker {
+    font-size: 12px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+  .research-block > ul { list-style: none; }
+  .research-block > ul > li {
+    font-size: 14.6px;
+    color: var(--ink-soft);
+    margin-bottom: 12px;
+    padding-left: 18px;
+    position: relative;
+  }
+  .research-block > ul > li::before {
+    content: "";
+    position: absolute;
+    left: 2px; top: 10px;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .research-block > ul > li > b { display: block; color: var(--ink); font-weight: 600; }
+  .research-block .tags { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag-mini {
+    font-size: 12px;
+    color: var(--ink-soft);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 3px 9px;
+  }
+
+  /* ---------- Publications ---------- */
+  .pub-group { margin-bottom: 30px; }
+  .pub-group > h4 {
+    font-size: 12px;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+    font-weight: 600;
+  }
+  ol.pubs { list-style: none; counter-reset: pub; }
+  ol.pubs li {
+    counter-increment: pub;
+    position: relative;
+    padding: 13px 0 13px 34px;
+    border-bottom: 1px solid #eef0f3;
+    font-size: 14.8px;
+    color: var(--ink-soft);
+    line-height: 1.65;
+  }
+  ol.pubs li:last-child { border-bottom: 0; }
+  ol.pubs li::before {
+    content: counter(pub);
+    position: absolute;
+    left: 0; top: 15px;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 11.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .pub-title { color: var(--ink); font-weight: 600; }
+  .pub-meta { color: var(--muted); font-size: 13.5px; display: block; margin-top: 3px; }
+  .pub-link { font-size: 12.5px; margin-left: 6px; white-space: nowrap; }
+
+  /* ---------- Footer ---------- */
+  footer.site {
+    border-top: 1px solid var(--line);
+    padding: 34px 0 56px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  footer.site .wrap {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  @media (max-width: 720px) {
+    .intro-grid { grid-template-columns: 1fr; gap: 24px; }
+    .monogram { width: 84px; height: 84px; font-size: 26px; }
+    nav > span { gap: 15px; }
+    nav a { font-size: 12.5px; }
+    header.site .wrap { height: auto; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+    section { padding: 44px 0; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <a class="site-name" href="#top">Shudong Yang</a>
+    <nav><span>
+      <a href="#apps">Web Apps</a>
+      <a href="#about">About</a>
+      <a href="#research">Research</a>
+      <a href="#publications">Publications</a>
+    </span></nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ============ 01 · WEB APPS (top) ============ -->
+  <section id="apps" class="first">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-num">01</span>
+        <h2>Web Apps</h2>
+        <p class="sec-desc">Small browser-based experiments, teaching demos, and tools — built as HTML apps.</p>
+      </div>
+
+      <div class="apps">
+        <a class="app-card" href="./apps/games/">
+          <span class="app-ico">🎮</span>
+          <h4>Games</h4>
+          <p>Playable prototypes from the Game Studio: AI-driven mechanics, NPC behavior, and level experiments.</p>
+          <span class="status">In progress</span>
+        </a>
+
+        <a class="app-card" href="./apps/tools/">
+          <span class="app-ico">🛠️</span>
+          <h4>Tools</h4>
+          <p>Small utilities for teaching and research — generators, converters, and classroom aids.</p>
+          <span class="status">In progress</span>
+        </a>
+
+        <a class="app-card" href="./apps/visualization/">
+          <span class="app-ico">📊</span>
+          <h4>Data Visualization</h4>
+          <p>Visual studies of data, including a cycling heat map built from personal ride records.</p>
+          <span class="status">Cycling heat map</span>
+        </a>
+
+        <a class="app-card" href="./apps/other/">
+          <span class="app-ico">🧩</span>
+          <h4>Other</h4>
+          <p>Everything that does not fit the shelves above — sketches, demos, and side quests.</p>
+          <span class="status">Archive</span>
+        </a>
+      </div>
+
+      <p class="notice">
+        Category pages are placeholders in this first version. Create a folder such as
+        <code>apps/games/</code> with its own <code>index.html</code>, and the card will resolve automatically.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ 02 · ABOUT ============ -->
+  <section id="about">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-num">02</span>
+        <h2>About</h2>
+        <p class="sec-desc">A design scholar working where games, AI, and physical devices meet.</p>
+      </div>
+
+      <div class="intro-grid">
+        <div>
+          <div class="eyebrow">Lecturer · Master's Supervisor</div>
+          <h1>Shudong Yang</h1>
+          <p class="tagline">Entertainment computing, game AI, and playable things.</p>
+          <p class="affil">
+            School of Art and Design, <strong>Dalian Jiaotong University</strong><br>
+            Game Studio · Animation Program
+          </p>
+          <div class="hero-links">
+            <a class="pill" href="https://github.com/g9g99g9g" target="_blank" rel="noopener">GitHub</a>
+            <a class="pill" href="https://leanpub.com/cocos-engine-advergame" target="_blank" rel="noopener">Books on Leanpub</a>
+            <a class="pill" href="mailto:you@example.com">Email</a>
+          </div>
+        </div>
+        <div class="monogram">SY</div>
+      </div>
+
+      <dl class="facts">
+        <div class="fact">
+          <dt>Position</dt>
+          <dd>Lecturer and Master's Supervisor<small>School of Art and Design</small></dd>
+        </div>
+        <div class="fact">
+          <dt>Degree</dt>
+          <dd>Ph.D.</dd>
+        </div>
+        <div class="fact">
+          <dt>Disciplines</dt>
+          <dd>Design (135700)<small>Mechanical Engineering (085500)</small></dd>
+        </div>
+        <div class="fact">
+          <dt>Teaching Program</dt>
+          <dd>Animation<small>Game Studio track</small></dd>
+        </div>
+      </dl>
+
+      <h3 class="sub">Courses Taught</h3>
+      <ul class="dash">
+        <li><b>Major courses · Game Studio (undergraduate)</b>
+          <ul>
+            <li>AI-Driven Game Design and Development</li>
+            <li>Game Engine Fundamentals and AI Toolchain</li>
+            <li>Game Engine Level Design</li>
+            <li>Generative Game Visual Design and Production Practice</li>
+            <li>Introduction to Games in the AI Era</li>
+            <li>Human–AI Collaborative Agile Game Development Practice</li>
+          </ul>
+        </li>
+        <li><b>Foundation course (undergraduate)</b>
+          <ul>
+            <li>AIGC Programming Fundamentals</li>
+          </ul>
+        </li>
+      </ul>
+
+      <h3 class="sub">Supervision</h3>
+      <ul class="dash">
+        <li><b>Graduate students</b> — Master's supervision qualification since 2026; two students in residence (2026 cohort).</li>
+        <li><b>Undergraduate students</b> — Four final-year projects in the Game Studio (2023 cohort).</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ 03 · RESEARCH ============ -->
+  <section id="research">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-num">03</span>
+        <h2>Research</h2>
+        <p class="sec-desc">Two main directions, one cross-disciplinary extension.</p>
+      </div>
+
+      <div class="research-block">
+        <h4>Entertainment Computing</h4>
+        <div class="kicker">Primary direction</div>
+        <ul>
+          <li><b>Game AI</b>
+            Machine behavior, NPC agent design, game digital human design.
+          </li>
+          <li><b>Game data mining</b>
+            Data-driven game design, game marketing computation, player social network computation.
+          </li>
+          <li><b>Player experience computing</b>
+            Player behavior data modeling, player profile analysis.
+          </li>
+          <li><b>Game development workflow automation</b>
+            AI skill engineering, AI agent engineering.
+          </li>
+        </ul>
+      </div>
+
+      <div class="research-block">
+        <h4>Entertainment Device Design</h4>
+        <div class="kicker">Primary direction</div>
+        <ul>
+          <li><b>Programmable toys</b>
+            AI LEGO, AI vehicle models, AI aircraft models, physicalization of game NPCs, entertainment robots, swarm intelligence.
+          </li>
+          <li><b>In-vehicle entertainment devices</b>
+            Entertainment cockpits, cockpit embodied interaction, specialty bicycles.
+          </li>
+        </ul>
+        <div class="tags">
+          <span class="tag-mini">Interaction design</span>
+          <span class="tag-mini">Embodied interaction</span>
+          <span class="tag-mini">Entertainment robotics</span>
+          <span class="tag-mini">Prototyping</span>
+          <span class="tag-mini">User testing</span>
+          <span class="tag-mini">Hardware–software co-design</span>
+        </div>
+      </div>
+
+      <div class="research-block">
+        <h4>Design for Left-Handed Users</h4>
+        <div class="kicker">Cross-disciplinary extension</div>
+        <ul>
+          <li><b>Left-hand Chinese handwriting</b>
+            Theoretical research on how left-handed writers produce Chinese characters.
+          </li>
+          <li><b>Left-hand handwriting kit</b>
+            Development of a physical and digital toolkit for left-handed learners.
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 04 · PUBLICATIONS ============ -->
+  <section id="publications">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-num">04</span>
+        <h2>Selected Publications</h2>
+        <p class="sec-desc">Monographs, 2026 · Leanpub.</p>
+      </div>
+
+      <div class="pub-group">
+        <h4>Monographs · Entertainment Computing</h4>
+        <ol class="pubs">
+          <li>
+            <span class="pub-title">Cocos Engine Advergame</span>
+            <span class="pub-link"><a href="https://leanpub.com/cocos-engine-advergame" target="_blank" rel="noopener">Leanpub ↗</a></span>
+            <span class="pub-meta">Shudong Yang. Leanpub, 2026, pp. 1–59.</span>
+          </li>
+          <li>
+            <span class="pub-title">Game NPC Intelligence: Behavior Trees Implementation</span>
+            <span class="pub-link"><a href="https://leanpub.com/game-npc-intelligence" target="_blank" rel="noopener">Leanpub ↗</a></span>
+            <span class="pub-meta">Shudong Yang. Leanpub, 2026, pp. 1–108.</span>
+          </li>
+          <li>
+            <span class="pub-title">Game AI Handbook 2027</span>
+            <span class="pub-link"><a href="https://leanpub.com/game-ai-handbook-2027" target="_blank" rel="noopener">Leanpub ↗</a></span>
+            <span class="pub-meta">Shudong Yang. Leanpub, 2026, pp. 1–40.</span>
+          </li>
+          <li>
+            <span class="pub-title">Pixel to Program: AIGC Basics</span>
+            <span class="pub-link"><a href="https://leanpub.com/pixel-2-program" target="_blank" rel="noopener">Leanpub ↗</a></span>
+            <span class="pub-meta">Shudong Yang. Leanpub, 2026, pp. 1–320.</span>
+          </li>
+          <li>
+            <span class="pub-title">Social RAG: How AI Understands Society</span>
+            <span class="pub-link"><a href="https://leanpub.com/social-rag-how-ai-understands-society" target="_blank" rel="noopener">Leanpub ↗</a></span>
+            <span class="pub-meta">Shudong Yang. Leanpub, 2026, pp. 1–74.</span>
+          </li>
+          <li>
+            <span class="pub-title">Unreal Engine 5 Programming</span>
+            <span class="pub-link"><a href="https://leanpub.com/Unreal-Engine-5-Programming" target="_blank" rel="noopener">Leanpub ↗</a></span>
+            <span class="pub-meta">Shudong Yang. Leanpub, 2026.</span>
+          </li>
+          <li>
+            <span class="pub-title">PCG for Scene Design</span>
+            <span class="pub-link"><a href="https://leanpub.com/pcg-for-scene-design/" target="_blank" rel="noopener">Leanpub ↗</a></span>
+            <span class="pub-meta">Shudong Yang. Leanpub, 2026.</span>
+          </li>
+        </ol>
+      </div>
+
+      <div class="pub-group">
+        <h4>Monograph · Disciplinary and Industrial Restructuring</h4>
+        <ol class="pubs">
+          <li>
+            <span class="pub-title">Industry–Discipline Mapping</span>
+            <span class="pub-link"><a href="http://leanpub.com/industry-discipline-mapping" target="_blank" rel="noopener">Leanpub ↗</a></span>
+            <span class="pub-meta">Shudong Yang. Leanpub, 2026, pp. 1–79.</span>
+          </li>
+        </ol>
+      </div>
+
+      <div class="pub-group">
+        <h4>Monograph · Other</h4>
+        <ol class="pubs">
+          <li>
+            <span class="pub-title">Chinese Handwriting for Left-Handers</span>
+            <span class="pub-link"><a href="https://leanpub.com/chinese-handwriting-for-left-hander" target="_blank" rel="noopener">Leanpub ↗</a></span>
+            <span class="pub-meta">Shudong Yang. Leanpub, 2026.</span>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <span>© <span id="year">2026</span> Shudong Yang · School of Art and Design, Dalian Jiaotong University</span>
+    <span>Hosted on GitHub Pages</span>
+  </div>
+</footer>
+
+<script>
+  document.getElementById('year').textContent = new Date().getFullYear();
+</script>
+
+</body>
+</html>
+<!-- （注：内容由AI生成） -->
