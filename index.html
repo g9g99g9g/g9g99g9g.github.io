@@ -26,22 +26,22 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     color: var(--ink);
     background: var(--paper);
-    line-height: 1.7;
-    font-size: 16px;
+    line-height: 1.75;
+    font-size: 18px;
     -webkit-font-smoothing: antialiased;
   }
 
   a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; text-underline-offset: 2px; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-  .wrap { max-width: 900px; margin: 0 auto; padding: 0 28px; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 32px; }
 
   /* ---------- 顶部导航 ---------- */
   header.site {
     position: sticky;
     top: 0;
     z-index: 20;
-    background: rgba(255, 255, 255, .92);
+    background: rgba(255, 255, 255, .93);
     -webkit-backdrop-filter: saturate(180%) blur(12px);
     backdrop-filter: saturate(180%) blur(12px);
     border-bottom: 1px solid var(--line);
@@ -50,40 +50,35 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 62px;
-    gap: 18px;
+    height: 68px;
+    gap: 20px;
   }
   .site-name {
     font-family: Georgia, "Times New Roman", serif;
-    font-size: 16.5px;
+    font-size: 18.5px;
     letter-spacing: .3px;
     color: var(--ink);
     white-space: nowrap;
   }
   .site-name:hover { text-decoration: none; color: var(--accent); }
-  nav ul {
-    display: flex;
-    gap: 22px;
-    flex-wrap: wrap;
-    list-style: none;
-  }
-  nav a { font-size: 13.5px; color: var(--muted); }
+  nav ul { display: flex; gap: 26px; flex-wrap: wrap; list-style: none; }
+  nav a { font-size: 15px; color: var(--muted); }
   nav a:hover { color: var(--ink); text-decoration: none; }
 
   /* ---------- 首屏 ---------- */
-  .hero { padding: 66px 28px 54px; }
+  .hero { padding: 72px 32px 60px; }
   .hero h1 {
     font-family: Georgia, "Times New Roman", serif;
-    font-size: clamp(30px, 4.6vw, 42px);
+    font-size: clamp(36px, 5vw, 50px);
     font-weight: 400;
-    letter-spacing: -.4px;
+    letter-spacing: -.5px;
     line-height: 1.2;
     margin-bottom: 14px;
   }
   .hero h1 .title {
     display: block;
-    font-size: .44em;
-    letter-spacing: 2.6px;
+    font-size: .42em;
+    letter-spacing: 3px;
     text-transform: uppercase;
     color: var(--muted);
     margin-bottom: 10px;
@@ -91,34 +86,34 @@
   .tagline {
     font-family: Georgia, "Times New Roman", serif;
     font-style: italic;
-    font-size: 19px;
+    font-size: 22px;
     color: var(--ink-soft);
-    margin-bottom: 26px;
+    margin-bottom: 30px;
   }
   .gigs {
     display: grid;
-    gap: 10px;
-    padding-top: 24px;
+    gap: 12px;
+    padding-top: 26px;
     border-top: 1px solid var(--line);
-    max-width: 720px;
+    max-width: 800px;
   }
-  .gig { display: flex; gap: 14px; align-items: baseline; }
+  .gig { display: flex; gap: 18px; align-items: baseline; }
   .gig dt {
-    flex: 0 0 92px;
-    font-size: 11px;
+    flex: 0 0 106px;
+    font-size: 12px;
     letter-spacing: 1.6px;
     text-transform: uppercase;
     color: var(--accent);
     font-weight: 600;
   }
-  .gig dd { font-size: 14.5px; color: var(--ink-soft); }
+  .gig dd { font-size: 16.5px; color: var(--ink-soft); }
 
   /* ---------- 区块 ---------- */
-  section { padding: 56px 0; border-top: 1px solid var(--line); scroll-margin-top: 62px; }
-  .sec-head { margin-bottom: 30px; }
+  section { padding: 62px 0; border-top: 1px solid var(--line); scroll-margin-top: 68px; }
+  .sec-head { margin-bottom: 32px; }
   .sec-num {
     display: block;
-    font-size: 12px;
+    font-size: 13px;
     letter-spacing: 2px;
     color: var(--accent);
     font-weight: 600;
@@ -126,20 +121,31 @@
   }
   h2 {
     font-family: Georgia, "Times New Roman", serif;
-    font-size: 29px;
+    font-size: 33px;
     font-weight: 400;
     letter-spacing: -.3px;
     line-height: 1.3;
   }
-  h2 .hint { font-size: .56em; color: var(--muted); margin-left: 4px; }
-  .sec-desc { color: var(--muted); font-size: 14.5px; margin-top: 8px; }
+  h2 .hint { font-size: .56em; color: var(--muted); margin-left: 5px; }
+  .sec-desc { color: var(--muted); font-size: 16px; margin-top: 10px; }
 
-  /* ---------- 作品卡 ---------- */
+  /* ---------- 作品 ---------- */
+  .app-group-label {
+    display: block;
+    font-size: 12.5px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+    margin: 0 0 14px;
+  }
   .apps {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 18px;
+    gap: 20px;
   }
+  .apps + .app-group-label,
+  .apps-more + .app-group-label { margin-top: 40px; }
   .app-card {
     display: flex;
     flex-direction: column;
@@ -156,97 +162,84 @@
     box-shadow: 0 10px 26px rgba(20, 40, 70, .09);
     transform: translateY(-3px);
   }
-  .app-card.soon { opacity: .92; }
   .app-cover {
-    height: 124px;
+    height: 132px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 38px;
+    font-size: 44px;
     line-height: 1;
     background: linear-gradient(135deg, #eef4fb 0%, #e3ecf6 100%);
     border-bottom: 1px solid #e8eef5;
   }
-  .app-body { padding: 18px 20px 20px; }
-  .app-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-  .app-type {
-    font-size: 10.5px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    color: var(--accent);
-    background: var(--accent-soft);
-    border-radius: 3px;
-    padding: 2px 7px;
-  }
-  .app-card h3 { font-size: 16.5px; margin-bottom: 6px; font-weight: 600; }
-  .app-card p { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
-  .app-link { margin-top: 12px; font-size: 12.5px; }
-  .app-link.tbd { color: #9aa4b1; font-style: italic; }
-  .apps-more { margin-top: 22px; font-size: 13px; color: #9aa4b1; }
+  .app-body { padding: 20px 22px 22px; }
+  .app-card h3 { font-size: 18.5px; margin-bottom: 8px; font-weight: 600; }
+  .app-card p { font-size: 15px; color: var(--muted); line-height: 1.65; }
+  .apps-more { margin: 22px 0 0; font-size: 14.5px; color: #9aa4b1; }
 
   /* ---------- 学生 ---------- */
   .students {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 20px;
   }
   .stu-group {
     border: 1px solid var(--line);
     border-radius: 10px;
-    padding: 22px 24px;
+    padding: 24px 26px;
     background: var(--paper-alt);
   }
   .stu-group h3 {
-    font-size: 12px;
-    letter-spacing: 1.6px;
+    font-size: 12.5px;
+    letter-spacing: 1.8px;
     text-transform: uppercase;
     color: var(--muted);
     font-weight: 600;
-    margin-bottom: 14px;
+    margin-bottom: 16px;
   }
   .stu {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 12px;
-    padding: 9px 0;
+    gap: 14px;
+    padding: 10px 0;
     border-bottom: 1px solid #e9ecf1;
   }
   .stu:last-child { border-bottom: 0; padding-bottom: 0; }
-  .stu-name { font-size: 14.8px; color: var(--ink); font-weight: 600; }
-  .stu-name span { font-weight: 400; color: var(--muted); font-size: 13px; }
-  .stu-topic { font-size: 13px; color: var(--muted); text-align: right; }
+  .stu-name { font-size: 16.5px; color: var(--ink); font-weight: 600; }
+  .stu-name span { font-weight: 400; color: var(--muted); font-size: 14px; }
+  .stu-topic { font-size: 14.5px; color: var(--muted); text-align: right; }
 
   /* ---------- 关于 ---------- */
   .about-name {
     font-family: Georgia, "Times New Roman", serif;
-    font-size: 27px;
+    font-size: 31px;
     font-weight: 400;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
   }
   .about-lead {
     font-family: Georgia, "Times New Roman", serif;
     font-style: italic;
-    font-size: 17px;
+    font-size: 19.5px;
     color: var(--ink-soft);
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
-  .about-role { color: var(--muted); font-size: 14.5px; margin-bottom: 24px; max-width: 640px; }
-  .ids { display: flex; flex-wrap: wrap; gap: 10px; }
+  .about-role { color: var(--muted); font-size: 16px; margin-bottom: 28px; max-width: 720px; }
+  .ids { display: flex; flex-wrap: wrap; gap: 12px; }
   .id-chip {
     display: inline-flex;
     align-items: baseline;
-    gap: 8px;
-    font-size: 13px;
+    gap: 9px;
+    font-size: 14.5px;
     border: 1px solid var(--line);
     border-radius: 999px;
-    padding: 6px 14px;
+    padding: 8px 17px;
     color: var(--ink-soft);
     background: #fff;
     transition: border-color .18s, color .18s, background .18s;
   }
-  .id-chip:hover { text-decoration: none; border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  .id-chip b { font-weight: 600; color: var(--muted); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
+  a.id-chip:hover { text-decoration: none; border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .id-chip b { font-weight: 600; color: var(--muted); font-size: 11.5px; letter-spacing: 1px; text-transform: uppercase; }
 
   /* ---------- 研究 ---------- */
   .research-block {
@@ -254,83 +247,85 @@
     border: 1px solid var(--line);
     border-left: 3px solid var(--accent);
     border-radius: 8px;
-    padding: 24px 26px;
-    margin-bottom: 16px;
+    padding: 26px 30px;
+    margin-bottom: 18px;
   }
-  .research-block h3 { font-size: 16.5px; font-weight: 600; margin-bottom: 14px; }
+  .research-block h3 { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
   .research-block ul { list-style: none; }
   .research-block li {
     position: relative;
-    font-size: 14.6px;
+    font-size: 16px;
     color: var(--ink-soft);
-    margin-bottom: 10px;
-    padding-left: 18px;
+    margin-bottom: 12px;
+    padding-left: 20px;
   }
   .research-block li:last-child { margin-bottom: 0; }
   .research-block li::before {
     content: "";
     position: absolute;
-    left: 2px; top: 10px;
-    width: 5px; height: 5px;
+    left: 2px; top: 12px;
+    width: 6px; height: 6px;
     border-radius: 50%;
     background: var(--accent);
   }
   .research-block li b { color: var(--ink); }
 
   /* ---------- 论著 ---------- */
-  .pub-group { margin-bottom: 34px; }
+  .pub-group { margin-bottom: 38px; }
   .pub-group > h3 {
-    font-size: 12px;
-    letter-spacing: 1.6px;
+    font-size: 12.5px;
+    letter-spacing: 1.8px;
     text-transform: uppercase;
     color: var(--muted);
     font-weight: 600;
-    margin-bottom: 16px;
-    padding-bottom: 10px;
+    margin-bottom: 18px;
+    padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
   .pub {
     display: flex;
-    gap: 20px;
-    padding: 16px 0;
+    gap: 24px;
+    padding: 18px 0;
     border-bottom: 1px solid #eef0f3;
     align-items: flex-start;
   }
   .pub:last-child { border-bottom: 0; }
   .pub img {
-    flex: 0 0 96px;
-    width: 96px;
+    flex: 0 0 104px;
+    width: 104px;
     height: auto;
     border-radius: 4px;
     border: 1px solid #e7eaee;
-    box-shadow: 0 3px 10px rgba(20, 30, 45, .08);
+    box-shadow: 0 4px 12px rgba(20, 30, 45, .09);
     display: block;
   }
   .pub-text { flex: 1; min-width: 0; }
-  .pub-cite { font-size: 14.4px; color: var(--ink-soft); line-height: 1.65; }
+  .pub-cite { font-size: 16px; color: var(--ink-soft); line-height: 1.7; }
   .pub-cite .author { color: var(--ink); font-weight: 600; }
   .pub-cite .book { font-style: italic; }
   .pub-cite .venue { color: var(--muted); }
-  .pub-link { display: inline-block; margin-top: 6px; font-size: 12.5px; }
+  .pub-link { display: inline-block; margin-top: 8px; font-size: 14px; }
 
   /* ---------- 页脚 ---------- */
   footer.site {
     border-top: 1px solid var(--line);
-    padding: 30px 0 54px;
-    font-size: 13px;
+    padding: 34px 0 60px;
+    font-size: 14.5px;
     color: var(--muted);
   }
 
-  @media (max-width: 640px) {
-    nav ul { gap: 14px; }
-    nav a { font-size: 12.5px; }
-    header.site .wrap { height: auto; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; gap: 10px; }
-    section { padding: 42px 0; }
+  @media (max-width: 700px) {
+    body { font-size: 17px; }
+    nav ul { gap: 15px; }
+    nav a { font-size: 13.5px; }
+    header.site .wrap { height: auto; padding-top: 13px; padding-bottom: 13px; flex-wrap: wrap; gap: 8px; }
+    section { padding: 46px 0; }
+    .hero { padding: 46px 32px 44px; }
     .gig { flex-direction: column; gap: 2px; }
     .gig dt { flex: none; }
     .apps { grid-template-columns: 1fr; }
-    .pub { gap: 14px; }
-    .pub img { flex: 0 0 68px; width: 68px; }
+    .pub { gap: 16px; }
+    .pub img { flex: 0 0 74px; width: 74px; }
     .stu { flex-direction: column; align-items: flex-start; gap: 2px; }
     .stu-topic { text-align: left; }
   }
@@ -383,27 +378,61 @@
         <p class="sec-desc">Playable games and small tools made by students — click any card to open it in the browser.</p>
       </div>
 
+      <span class="app-group-label">Game</span>
       <div class="apps">
         <a class="app-card" href="./apps/games/Chess.html">
           <span class="app-cover" aria-hidden="true">♟️</span>
           <div class="app-body">
-            <div class="app-meta"><span class="app-type">Game</span></div>
             <h3>Chess – Mimy</h3>
             <p>A chess game made by Mimy (6 years old), 2026.</p>
           </div>
         </a>
 
-        <a class="app-card" href="./apps/tools/Circuit-experiment.html">
-          <span class="app-cover" aria-hidden="true">🔌</span>
+        <a class="app-card" href="./apps/games/KOF97.html">
+          <span class="app-cover" aria-hidden="true">🥊</span>
           <div class="app-body">
-            <div class="app-meta"><span class="app-type">Tool</span></div>
-            <h3>Circuit Experiment – Zhenyuan LIU</h3>
-            <p>A circuit experiment made by student Zhenyuan LIU, 2026.</p>
+            <h3>KOF 97</h3>
+            <p>Salute to Bro Qiang and his KOF97, 2026.</p>
+          </div>
+        </a>
+
+        <a class="app-card" href="./apps/games/StarSpinChallenge.html">
+          <span class="app-cover" aria-hidden="true">⭐</span>
+          <div class="app-body">
+            <h3>Star Spin Challenge – Mimy</h3>
+            <p>Made by Mimy (6 years old), 2026.</p>
+          </div>
+        </a>
+
+        <a class="app-card" href="./apps/games/Minecraft.html">
+          <span class="app-cover" aria-hidden="true">⛏️</span>
+          <div class="app-body">
+            <h3>Minecraft – Mimy</h3>
+            <p>Made by Mimy (6 years old), 2026.</p>
           </div>
         </a>
       </div>
 
       <p class="apps-more">More games and tools are on the way.</p>
+
+      <span class="app-group-label">Tool</span>
+      <div class="apps">
+        <a class="app-card" href="./apps/tools/Circuit-experiment.html">
+          <span class="app-cover" aria-hidden="true">🔌</span>
+          <div class="app-body">
+            <h3>Circuit Experiment – Zhenyuan LIU</h3>
+            <p>Circuit experiment made by student Zhenyuan LIU, 2026.</p>
+          </div>
+        </a>
+
+        <a class="app-card" href="./apps/tools/GoldenGateBridge.html">
+          <span class="app-cover" aria-hidden="true">🌉</span>
+          <div class="app-body">
+            <h3>Golden Gate Bridge - Ruoyi LI</h3>
+            <p>Made by student Ruoyi LI, 2026.</p>
+          </div>
+        </a>
+      </div>
     </div>
   </section>
 
@@ -634,3 +663,4 @@
 
 </body>
 </html>
+<!-- （注：内容由AI生成） -->
