@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mini Craft 2.0 - 我的世界复刻（僵尸来袭）</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #8ec9ff;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; user-select: none; }
+  #c { display: block; width: 100%; height: 100%; }
+
+  /* 准星 */
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px;
+    margin: -11px 0 0 -11px; pointer-events: none; mix-blend-mode: difference; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+
+  /* 快捷栏 */
+  #hotbar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; padding: 6px; background: rgba(0,0,0,.35);
+    border-radius: 10px; backdrop-filter: blur(2px); }
+  .slot { width: 54px; height: 54px; border: 2px solid rgba(255,255,255,.35);
+    border-radius: 7px; display: flex; align-items: center; justify-content: center;
+    position: relative; background: rgba(255,255,255,.08); transition: all .1s; }
+  .slot.active { border-color: #fff; background: rgba(255,255,255,.32);
+    transform: translateY(-4px); box-shadow: 0 0 12px rgba(255,255,255,.5); }
+  .slot canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+  .slot .num { position: absolute; top: 1px; left: 4px; font-size: 10px;
+    color: #fff; text-shadow: 1px 1px 2px #000; }
+
+  /* 开始遮罩 */
+  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; background: rgba(10,20,35,.65);
+    color: #fff; cursor: pointer; text-align: center; z-index: 10;
+    backdrop-filter: blur(3px); }
+  #overlay h1 { font-size: 46px; letter-spacing: 6px; margin-bottom: 18px;
+    text-shadow: 4px 4px 0 #1d3a1d, 0 0 30px rgba(120,255,120,.4); }
+  #overlay p { line-height: 2.1; font-size: 15px; opacity: .92; }
+  #overlay .btn { margin-top: 26px; padding: 13px 46px; border: 2px solid #fff;
+    border-radius: 9px; font-size: 18px; letter-spacing: 2px;
+    transition: all .15s; }
+  #overlay:hover .btn { background: #fff; color: #222; }
+  .hidden { display: none !important; }
+  #hint { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%);
+    color: #fff; font-size: 13px; text-shadow: 1px 1px 3px #000;
+    opacity: 0; transition: opacity .25s; pointer-events: none; }
+
+  /* ===== V2.0 僵尸模式 HUD ===== */
+  #hud { position: fixed; top: 14px; left: 14px; z-index: 9; color: #fff;
+    font-size: 13px; text-shadow: 1px 1px 2px #000; pointer-events: none; }
+  #hud .row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+  #hud .label { min-width: 34px; letter-spacing: 1px; opacity: .92; }
+  #hpbar { width: 148px; height: 14px; border: 2px solid rgba(0,0,0,.6);
+    border-radius: 3px; background: rgba(0,0,0,.45); overflow: hidden; }
+  #hpfill { height: 100%; width: 100%;
+    background: linear-gradient(#ff7a6b,#c8302a); transition: width .18s ease; }
+  #hud .chip { background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.28);
+    border-radius: 5px; padding: 2px 9px; }
+  #hud .chip.warn { color: #ffd257; }
+  #killfeed { position: fixed; top: 14px; right: 14px; z-index: 9; color: #fff;
+    font-size: 13px; text-align: right; text-shadow: 1px 1px 2px #000;
+    pointer-events: none; max-width: 40vw; }
+  #killfeed div { background: rgba(0,0,0,.45); border-radius: 5px; padding: 3px 10px;
+    margin-bottom: 5px; animation: kfIn .2s ease; }
+  @keyframes kfIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; } }
+  #damage { position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(180,0,0,0) 42%, rgba(180,0,0,.66) 100%);
+    transition: opacity .3s ease; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="crosshair"></div>
+<div id="hotbar"></div>
+<div id="hint"></div>
+<div id="hud">
+  <div class="row"><span class="label">生命</span><div id="hpbar"><div id="hpfill"></div></div><span id="hpnum">100</span></div>
+  <div class="row">
+    <span class="chip" id="zcount">僵尸 10</span>
+    <span class="chip" id="kcount">击杀 0</span>
+    <span class="chip warn" id="bcount">被破坏 0</span>
+  </div>
+</div>
+<div id="killfeed"></div>
+<div id="damage"></div>
+
+<div id="overlay">
+  <h1>MINI CRAFT 2.0</h1>
+  <p>W A S D 移动 &nbsp;·&nbsp; 空格 跳跃 &nbsp;·&nbsp; 鼠标 转动视角</p>
+  <p>左键 破坏方块 &nbsp;·&nbsp; 右键 放置方块</p>
+  <p>数字键 1-7 / 滚轮 切换方块</p>
+  <p style="color:#ffd257;margin-top:8px;">⚠ 僵尸来袭：10 只僵尸正在游荡，它们会拆掉你放置的方块！<br>左键攻击僵尸（打中会击退），血量归零会被打败重生</p>
+  <div class="btn">点击开始游戏</div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   1. 常量与方块定义
+   ============================================================ */
+const CHUNK = 16;              // 区块边长
+const WX = 96, WZ = 96, WY = 48; // 世界尺寸
+const CX_COUNT = WX / CHUNK;
+const CZ_COUNT = WZ / CHUNK;
+
+const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, SAND = 6, PLANK = 7;
+
+// 每种方块的六面贴图索引（顺序：+X, -X, +Y, -Y, +Z, -Z）
+const BLOCK_TILES = {
+  [GRASS]:  { all: null, top: 0, side: 1, bottom: 2 },
+  [DIRT]:   { all: 2 },
+  [STONE]:  { all: 3 },
+  [LOG]:    { all: null, top: 5, side: 4, bottom: 5 },
+  [LEAVES]: { all: 6 },
+  [SAND]:   { all: 7 },
+  [PLANK]:  { all: 8 },
+};
+
+const HOTBAR = [
+  { type: GRASS,  name: '草方块', icon: 1 },
+  { type: DIRT,   name: '泥土',   icon: 2 },
+  { type: STONE,  name: '石头',   icon: 3 },
+  { type: LOG,    name: '原木',   icon: 4 },
+  { type: LEAVES, name: '树叶',   icon: 6 },
+  { type: SAND,   name: '沙子',   icon: 7 },
+  { type: PLANK,  name: '木板',   icon: 8 },
+];
+
+/* ============================================================
+   2. 世界数据（一维 Uint8Array 存储）
+   ============================================================ */
+const world = new Uint8Array(WX * WZ * WY);
+const widx = (x, y, z) => (x * WZ + z) * WY + y;
+
+function getBlock(x, y, z) {
+  if (x < 0 || x >= WX || y < 0 || y >= WY || z < 0 || z >= WZ) return AIR;
+  return world[widx(x, y, z)];
+}
+function setBlock(x, y, z, v) {
+  if (x < 0 || x >= WX || y < 0 || y >= WY || z < 0 || z >= WZ) return;
+  world[widx(x, y, z)] = v;
+}
+
+/* ============================================================
+   3. 程序化纹理图集（16x16 像素 tile，4x4 布局）
+   ============================================================ */
+const TILE = 16;
+const ATLAS_COLS = 4;
+const atlasCanvas = document.createElement('canvas');
+atlasCanvas.width = TILE * ATLAS_COLS;
+atlasCanvas.height = TILE * ATLAS_COLS;
+const actx = atlasCanvas.getContext('2d');
+actx.imageSmoothingEnabled = false;
+
+const clamp255 = v => Math.max(0, Math.min(255, v | 0));
+
+function paintTile(index, base, variance, decorator) {
+  const cx = (index % ATLAS_COLS) * TILE;
+  const cy = Math.floor(index / ATLAS_COLS) * TILE;
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      const v = (Math.random() - 0.5) * variance;
+      actx.fillStyle = `rgb(${clamp255(base[0] + v)},${clamp255(base[1] + v)},${clamp255(base[2] + v)})`;
+      actx.fillRect(cx + x, cy + y, 1, 1);
+    }
+  }
+  if (decorator) decorator(cx, cy);
+}
+
+// 0 草方块顶面
+paintTile(0, [104, 168, 62], 36);
+// 1 草方块侧面（泥土底 + 顶部草皮）
+paintTile(1, [134, 96, 67], 22, (cx, cy) => {
+  for (let x = 0; x < TILE; x++) {
+    const hgt = 3 + Math.floor(Math.random() * 3);
+    for (let y = 0; y < hgt; y++) {
+      const v = (Math.random() - 0.5) * 32;
+      actx.fillStyle = `rgb(${clamp255(104 + v)},${clamp255(168 + v)},${clamp255(62 + v)})`;
+      actx.fillRect(cx + x, cy + y, 1, 1);
+    }
+  }
+});
+// 2 泥土
+paintTile(2, [134, 96, 67], 24);
+// 3 石头
+paintTile(3, [128, 128, 128], 30, (cx, cy) => {
+  for (let i = 0; i < 8; i++) {
+    const x = Math.floor(Math.random() * TILE), y = Math.floor(Math.random() * TILE);
+    actx.fillStyle = 'rgba(90,90,90,.55)';
+    actx.fillRect(cx + x, cy + y, 1 + (Math.random() * 2 | 0), 1);
+  }
+});
+// 4 原木侧面
+paintTile(4, [110, 84, 52], 16, (cx, cy) => {
+  for (let i = 0; i < 7; i++) {
+    const x = Math.floor(Math.random() * TILE);
+    actx.fillStyle = 'rgba(62,45,26,.55)';
+    actx.fillRect(cx + x, cy, 1, TILE);
+  }
+});
+// 5 原木顶面（年轮）
+paintTile(5, [166, 134, 84], 14, (cx, cy) => {
+  actx.strokeStyle = 'rgba(96,70,38,.75)';
+  actx.lineWidth = 1;
+  for (let r = 2; r < 8; r += 2) {
+    actx.beginPath();
+    actx.arc(cx + 8, cy + 8, r, 0, Math.PI * 2);
+    actx.stroke();
+  }
+});
+// 6 树叶
+paintTile(6, [66, 130, 50], 62, (cx, cy) => {
+  for (let i = 0; i < 14; i++) {
+    const x = Math.floor(Math.random() * TILE), y = Math.floor(Math.random() * TILE);
+    actx.fillStyle = 'rgba(30,72,24,.6)';
+    actx.fillRect(cx + x, cy + y, 2, 1);
+  }
+});
+// 7 沙子
+paintTile(7, [222, 210, 165], 22);
+// 8 木板
+paintTile(8, [172, 132, 82], 16, (cx, cy) => {
+  actx.fillStyle = 'rgba(96,64,32,.65)';
+  for (let y = 0; y < TILE; y += 4) actx.fillRect(cx, cy + y, TILE, 1);
+  actx.fillRect(cx + 8, cy, 1, 4);
+  actx.fillRect(cx + 3, cy + 4, 1, 4);
+  actx.fillRect(cx + 11, cy + 8, 1, 4);
+  actx.fillRect(cx + 6, cy + 12, 1, 4);
+});
+
+const atlasTexture = new THREE.CanvasTexture(atlasCanvas);
+atlasTexture.magFilter = THREE.NearestFilter;
+atlasTexture.minFilter = THREE.LinearMipmapLinearFilter;
+atlasTexture.colorSpace = THREE.SRGBColorSpace;
+atlasTexture.anisotropy = 4;
+
+// 计算每个方块六个面的 tile 索引
+const blockFaceTiles = {};
+for (const type in BLOCK_TILES) {
+  const def = BLOCK_TILES[type];
+  blockFaceTiles[type] = [
+    def.all ?? def.side,   // +X
+    def.all ?? def.side,   // -X
+    def.all ?? def.top,    // +Y
+    def.all ?? def.bottom, // -Y
+    def.all ?? def.side,   // +Z
+    def.all ?? def.side,   // -Z
+  ];
+}
+
+function tileUV(t) {
+  const c = t % ATLAS_COLS;
+  const r = Math.floor(t / ATLAS_COLS);
+  return {
+    u0: c / ATLAS_COLS,
+    u1: (c + 1) / ATLAS_COLS,
+    v1: 1 - r / ATLAS_COLS,
+    v0: 1 - (r + 1) / ATLAS_COLS,
+  };
+}
+
+/* ============================================================
+   4. 地形生成（值噪声 + 分形叠加）
+   ============================================================ */
+function hash2(x, z, seed = 0) {
+  let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(seed, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+function vnoise(x, z, seed) {
+  const xi = Math.floor(x), zi = Math.floor(z);
+  const xf = x - xi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = zf * zf * (3 - 2 * zf);
+  const a = hash2(xi, zi, seed);
+  const b = hash2(xi + 1, zi, seed);
+  const c = hash2(xi, zi + 1, seed);
+  const d = hash2(xi + 1, zi + 1, seed);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+function terrainHeight(x, z) {
+  const n = vnoise(x / 40, z / 40, 11) * 0.55
+          + vnoise(x / 16, z / 16, 23) * 0.30
+          + vnoise(x / 6,  z / 6,  37) * 0.15;
+  return Math.floor(7 + n * 22);
+}
+
+function generateWorld() {
+  // 地形
+  for (let x = 0; x < WX; x++) {
+    for (let z = 0; z < WZ; z++) {
+      const h = terrainHeight(x, z);
+      const beach = h <= 11;
+      for (let y = 0; y <= h; y++) {
+        let t = STONE;
+        if (y === h) t = beach ? SAND : GRASS;
+        else if (y > h - 4) t = beach ? SAND : DIRT;
+        setBlock(x, y, z, t);
+      }
+    }
+  }
+
+  // 树木
+  for (let x = 3; x < WX - 3; x++) {
+    for (let z = 3; z < WZ - 3; z++) {
+      if (hash2(x * 13 + 7, z * 17 + 3) < 0.986) continue;
+      // 找地表
+      let sy = -1;
+      for (let y = WY - 3; y > 0; y--) {
+        if (getBlock(x, y, z) !== AIR) { sy = y; break; }
+      }
+      if (sy < 0 || getBlock(x, sy, z) !== GRASS) continue;
+      if (sy + 9 >= WY) continue;
+
+      const trunkH = 4 + Math.floor(hash2(x, z, 5) * 3);
+      for (let i = 1; i <= trunkH; i++) setBlock(x, sy + i, z, LOG);
+
+      const topY = sy + trunkH;
+      for (let dy = -1; dy <= 2; dy++) {
+        const r = dy <= 0 ? 2 : (dy === 1 ? 1 : 1);
+        const ly = topY + dy;
+        for (let dx = -r; dx <= r; dx++) {
+          for (let dz = -r; dz <= r; dz++) {
+            if (Math.abs(dx) === r && Math.abs(dz) === r && hash2(x + dx, z + dz, dy) < 0.55) continue;
+            if (getBlock(x + dx, ly, z + dz) === AIR) setBlock(x + dx, ly, z + dz, LEAVES);
+          }
+        }
+      }
+      setBlock(x, topY + 2, z, LEAVES);
+    }
+  }
+}
+
+/* ============================================================
+   5. Three.js 场景
+   ============================================================ */
+const canvas = document.getElementById('c');
+const scene = new THREE.Scene();
+const SKY = 0x8ec9ff;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 48, 100);
+
+const camera = new THREE.PerspectiveCamera(74, innerWidth / innerHeight, 0.1, 400);
+camera.rotation.order = 'YXZ';
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+
+const worldMaterial = new THREE.MeshBasicMaterial({
+  map: atlasTexture,
+  vertexColors: true,
+  fog: true,
+});
+
+/* ============================================================
+   6. 区块网格构建
+   ============================================================ */
+// 六个面：corner 顺序 = 左下 / 右下 / 右上 / 左上（从外部看）
+const FACES = [
+  { dir: [ 1, 0, 0], shade: 0.72, kind: 'side',   corners: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]] },
+  { dir: [-1, 0, 0], shade: 0.72, kind: 'side',   corners: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] },
+  { dir: [ 0, 1, 0], shade: 1.00, kind: 'top',    corners: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]] },
+  { dir: [ 0,-1, 0], shade: 0.52, kind: 'bottom', corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]] },
+  { dir: [ 0, 0, 1], shade: 0.86, kind: 'side',   corners: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] },
+  { dir: [ 0, 0,-1], shade: 0.86, kind: 'side',   corners: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]] },
+];
+
+const chunkMeshes = new Map();
+const chunkKey = (cx, cz) => cx + ',' + cz;
+
+function buildChunk(cx, cz) {
+  if (cx < 0 || cx >= CX_COUNT || cz < 0 || cz >= CZ_COUNT) return;
+
+  const positions = [];
+  const uvs = [];
+  const colors = [];
+  const indices = [];
+  let vCount = 0;
+
+  const x0 = cx * CHUNK, z0 = cz * CHUNK;
+
+  for (let x = x0; x < x0 + CHUNK; x++) {
+    for (let z = z0; z < z0 + CHUNK; z++) {
+      for (let y = 0; y < WY; y++) {
+        const b = getBlock(x, y, z);
+        if (b === AIR) continue;
+
+        const tiles = blockFaceTiles[b];
+
+        for (let fi = 0; fi < 6; fi++) {
+          const f = FACES[fi];
+          const nx = x + f.dir[0], ny = y + f.dir[1], nz = z + f.dir[2];
+          if (getBlock(nx, ny, nz) !== AIR) continue;
+
+          const uv = tileUV(tiles[fi]);
+          const s = f.shade;
+
+          for (let k = 0; k < 4; k++) {
+            const c = f.corners[k];
+            positions.push(x + c[0], y + c[1], z + c[2]);
+            colors.push(s, s, s);
+          }
+          uvs.push(
+            uv.u0, uv.v0,
+            uv.u1, uv.v0,
+            uv.u1, uv.v1,
+            uv.u0, uv.v1
+          );
+          indices.push(vCount, vCount + 1, vCount + 2, vCount, vCount + 2, vCount + 3);
+          vCount += 4;
+        }
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeBoundingSphere();
+
+  const key = chunkKey(cx, cz);
+  const existing = chunkMeshes.get(key);
+  if (existing) {
+    existing.geometry.dispose();
+    existing.geometry = geo;
+  } else {
+    const mesh = new THREE.Mesh(geo, worldMaterial);
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    chunkMeshes.set(key, mesh);
+    scene.add(mesh);
+  }
+}
+
+function rebuildAt(x, z) {
+  const cx = Math.floor(x / CHUNK);
+  const cz = Math.floor(z / CHUNK);
+  buildChunk(cx, cz);
+  const lx = x - cx * CHUNK;
+  const lz = z - cz * CHUNK;
+  if (lx === 0) buildChunk(cx - 1, cz);
+  if (lx === CHUNK - 1) buildChunk(cx + 1, cz);
+  if (lz === 0) buildChunk(cx, cz - 1);
+  if (lz === CHUNK - 1) buildChunk(cx, cz + 1);
+}
+
+/* ============================================================
+   7. 玩家与物理
+   ============================================================ */
+const player = {
+  pos: new THREE.Vector3(48.5, 40, 48.5),
+  vel: new THREE.Vector3(),
+  onGround: false,
+  radius: 0.3,
+  height: 1.8,
+  eye: 1.62,
+};
+
+const GRAVITY = 26;
+const JUMP_V = 8.6;
+const MOVE_SPEED = 4.6;
+
+let yaw = 0, pitch = 0;
+
+function collidesAt(px, py, pz) {
+  const r = player.radius, h = player.height;
+  const x0 = Math.floor(px - r), x1 = Math.floor(px + r);
+  const y0 = Math.floor(py),     y1 = Math.floor(py + h);
+  const z0 = Math.floor(pz - r), z1 = Math.floor(pz + r);
+  for (let x = x0; x <= x1; x++)
+    for (let y = y0; y <= y1; y++)
+      for (let z = z0; z <= z1; z++)
+        if (getBlock(x, y, z) !== AIR) return true;
+  return false;
+}
+
+const keys = Object.create(null);
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') e.preventDefault();
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= HOTBAR.length) selectSlot(n - 1);
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+const forwardV = new THREE.Vector3();
+const rightV = new THREE.Vector3();
+const wishV = new THREE.Vector3();
+
+function updatePlayer(dt) {
+  // 朝向向量
+  forwardV.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  rightV.set(Math.cos(yaw), 0, -Math.sin(yaw));
+
+  wishV.set(0, 0, 0);
+  if (playerStats.dead) { keys['KeyW'] = keys['KeyS'] = keys['KeyA'] = keys['KeyD'] = keys['Space'] = false; }
+  if (keys['KeyW'] || keys['ArrowUp'])    wishV.add(forwardV);
+  if (keys['KeyS'] || keys['ArrowDown'])  wishV.sub(forwardV);
+  if (keys['KeyD'] || keys['ArrowRight']) wishV.add(rightV);
+  if (keys['KeyA'] || keys['ArrowLeft'])  wishV.sub(rightV);
+  if (wishV.lengthSq() > 0) wishV.normalize().multiplyScalar(MOVE_SPEED);
+
+  // 水平速度（带一点加速手感）
+  const accel = player.onGround ? 16 : 5;
+  const k = Math.min(1, accel * dt);
+  player.vel.x += (wishV.x - player.vel.x) * k;
+  player.vel.z += (wishV.z - player.vel.z) * k;
+
+  // 跳跃 / 重力
+  if (keys['Space'] && player.onGround) {
+    player.vel.y = JUMP_V;
+    player.onGround = false;
+  }
+  player.vel.y -= GRAVITY * dt;
+  if (player.vel.y < -55) player.vel.y = -55;
+
+  // --- X 轴 ---
+  const oldX = player.pos.x;
+  player.pos.x += player.vel.x * dt;
+  if (collidesAt(player.pos.x, player.pos.y, player.pos.z)) {
+    player.pos.x = oldX;
+    player.vel.x = 0;
+  }
+
+  // --- Z 轴 ---
+  const oldZ = player.pos.z;
+  player.pos.z += player.vel.z * dt;
+  if (collidesAt(player.pos.x, player.pos.y, player.pos.z)) {
+    player.pos.z = oldZ;
+    player.vel.z = 0;
+  }
+
+  // --- Y 轴 ---
+  player.onGround = false;
+  const oldY = player.pos.y;
+  player.pos.y += player.vel.y * dt;
+  if (collidesAt(player.pos.x, player.pos.y, player.pos.z)) {
+    if (player.vel.y < 0) {
+      player.pos.y = Math.floor(player.pos.y) + 1;   // 贴地
+      player.onGround = true;
+    } else {
+      player.pos.y = oldY;                            // 撞头
+    }
+    player.vel.y = 0;
+  }
+
+  // 掉出世界 → 重生
+  if (player.pos.y < -12) respawn();
+
+  // 相机跟随
+  camera.position.set(player.pos.x, player.pos.y + player.eye, player.pos.z);
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+}
+
+function respawn() {
+  const p = findSpawnPoint();
+  player.pos.copy(p);
+  player.vel.set(0, 0, 0);
+}
+
+function findSpawnPoint() {
+  for (let y = WY - 3; y > 0; y--) {
+    if (getBlock(48, y, 48) !== AIR &&
+        getBlock(48, y + 1, 48) === AIR &&
+        getBlock(48, y + 2, 48) === AIR) {
+      return new THREE.Vector3(48.5, y + 1, 48.5);
+    }
+  }
+  return new THREE.Vector3(48.5, 30, 48.5);
+}
+
+/* ============================================================
+   8. 射线检测 / 破坏 / 放置
+   ============================================================ */
+const _dir = new THREE.Vector3();
+const _origin = new THREE.Vector3();
+
+function raycastBlock(maxDist = 6) {
+  camera.updateMatrixWorld();
+  camera.getWorldDirection(_dir);
+  _origin.copy(camera.position);
+
+  let px = 0, py = 0, pz = 0, hasPrev = false;
+
+  for (let t = 0; t <= maxDist; t += 0.02) {
+    const x = Math.floor(_origin.x + _dir.x * t);
+    const y = Math.floor(_origin.y + _dir.y * t);
+    const z = Math.floor(_origin.z + _dir.z * t);
+    if (getBlock(x, y, z) !== AIR) {
+      return { x, y, z, px, py, pz, hasPrev };
+    }
+    px = x; py = y; pz = z; hasPrev = true;
+  }
+  return null;
+}
+
+const highlight = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)),
+  new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 })
+);
+highlight.visible = false;
+scene.add(highlight);
+
+const hintEl = document.getElementById('hint');
+let hintTimer = 0;
+function showHint(text) {
+  hintEl.textContent = text;
+  hintEl.style.opacity = '1';
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => { hintEl.style.opacity = '0'; }, 1200);
+}
+
+function breakBlock() {
+  const hit = raycastBlock();
+  if (!hit) return;
+  setBlock(hit.x, hit.y, hit.z, AIR);
+  placedBlocks.delete(bkey(hit.x, hit.y, hit.z));
+  rebuildAt(hit.x, hit.z);
+}
+
+function blockOverlapsPlayer(bx, by, bz) {
+  const r = player.radius, h = player.height;
+  const p = player.pos;
+  return (bx + 1 > p.x - r && bx < p.x + r) &&
+         (by + 1 > p.y      && by < p.y + h) &&
+         (bz + 1 > p.z - r && bz < p.z + r);
+}
+
+function placeBlock() {
+  const hit = raycastBlock();
+  if (!hit || !hit.hasPrev) return;
+  if (getBlock(hit.px, hit.py, hit.pz) !== AIR) return;
+  if (blockOverlapsPlayer(hit.px, hit.py, hit.pz)) {
+    showHint('这里放不下啦！');
+    return;
+  }
+  setBlock(hit.px, hit.py, hit.pz, selectedType);
+  placedBlocks.set(bkey(hit.px, hit.py, hit.pz), { x: hit.px, y: hit.py, z: hit.pz, type: selectedType });
+  rebuildAt(hit.px, hit.pz);
+}
+
+/* ============================================================
+   9. 输入事件
+   ============================================================ */
+const overlay = document.getElementById('overlay');
+
+function requestLock() {
+  if (!document.pointerLockElement) canvas.requestPointerLock();
+}
+canvas.addEventListener('click', requestLock);
+overlay.addEventListener('click', requestLock);
+
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  overlay.classList.toggle('hidden', locked);
+});
+
+document.addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== canvas) return;
+  yaw -= e.movementX * 0.0024;
+  pitch -= e.movementY * 0.0024;
+  const lim = Math.PI / 2 - 0.001;
+  pitch = Math.max(-lim, Math.min(lim, pitch));
+});
+
+window.addEventListener('mousedown', e => {
+  if (document.pointerLockElement !== canvas) return;
+  if (playerStats.dead) return;
+  if (e.button === 0) { if (!tryAttackZombie()) breakBlock(); }
+  else if (e.button === 2) placeBlock();
+});
+
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('wheel', e => {
+  if (document.pointerLockElement !== canvas) return;
+  const dir = e.deltaY > 0 ? 1 : -1;
+  selectSlot((selectedSlot + dir + HOTBAR.length) % HOTBAR.length);
+}, { passive: true });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ============================================================
+   10. 快捷栏 UI
+   ============================================================ */
+let selectedSlot = 0;
+let selectedType = HOTBAR[0].type;
+const hotbarEl = document.getElementById('hotbar');
+
+function makeIconCanvas(tileIndex) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 40;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const col = tileIndex % ATLAS_COLS;
+  const row = Math.floor(tileIndex / ATLAS_COLS);
+  ctx.drawImage(atlasCanvas, col * TILE, row * TILE, TILE, TILE, 0, 0, 40, 40);
+  return c;
+}
+
+function buildHotbar() {
+  hotbarEl.innerHTML = '';
+  HOTBAR.forEach((item, i) => {
+    const slot = document.createElement('div');
+    slot.className = 'slot' + (i === selectedSlot ? ' active' : '');
+    slot.title = item.name;
+
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = i + 1;
+    slot.appendChild(num);
+    slot.appendChild(makeIconCanvas(item.icon));
+
+    slot.addEventListener('click', () => selectSlot(i));
+    hotbarEl.appendChild(slot);
+  });
+}
+
+function selectSlot(i) {
+  selectedSlot = i;
+  selectedType = HOTBAR[i].type;
+  [...hotbarEl.children].forEach((el, idx) => {
+    el.classList.toggle('active', idx === i);
+  });
+  showHint(HOTBAR[i].name);
+}
+
+
+/* ============================================================
+   12. V2.0 新增：僵尸系统（10 只僵尸 + 破坏建造 + 战斗）
+   ============================================================ */
+const ZOMBIE_COUNT = 10;
+const ZB_RADIUS = 0.32, ZB_HEIGHT = 1.9;
+
+const playerStats = { hp: 100, maxHp: 100, kills: 0, dead: false, respawnTimer: 0 };
+let brokenByZombie = 0;
+const placedBlocks = new Map();          // 玩家放置过的方块（僵尸的拆家目标）
+const zombies = [];
+const bkey = (x, y, z) => x + ',' + y + ',' + z;
+
+const BLOCK_COLOR = {
+  [GRASS]: 0x68a83e, [DIRT]: 0x866043, [STONE]: 0x808080, [LOG]: 0x6e5434,
+  [LEAVES]: 0x428232, [SAND]: 0xded2a5, [PLANK]: 0xac8452,
+};
+function blockName(type) {
+  const it = HOTBAR.find(h => h.type === type);
+  return it ? it.name : '方块';
+}
+
+/* ---------- 合成音效（无需外部音频文件） ---------- */
+let _ac = null;
+function ac() {
+  if (!_ac) { try { _ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { _ac = null; } }
+  if (_ac && _ac.state === 'suspended') _ac.resume();
+  return _ac;
+}
+function sfx(kind) {
+  const a = ac();
+  if (!a) return;
+  const t = a.currentTime;
+  if (kind === 'break') {
+    const dur = 0.18, buf = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.3);
+    const src = a.createBufferSource(); src.buffer = buf;
+    const flt = a.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 1500;
+    const g = a.createGain(); g.gain.value = 0.25;
+    src.connect(flt); flt.connect(g); g.connect(a.destination); src.start(t);
+    return;
+  }
+  const CFG = {
+    hit:   { w: 'square',   f0: 340, f1: 150, dur: 0.11, vol: 0.13 },
+    hurt:  { w: 'square',   f0: 230, f1: 95,  dur: 0.16, vol: 0.12 },
+    pain:  { w: 'sawtooth', f0: 170, f1: 58,  dur: 0.30, vol: 0.18 },
+    die:   { w: 'sawtooth', f0: 190, f1: 42,  dur: 0.55, vol: 0.16 },
+    growl: { w: 'sawtooth', f0: 128, f1: 74,  dur: 0.38, vol: 0.07 },
+  };
+  const c = CFG[kind] || CFG.hit;
+  const osc = a.createOscillator(), g = a.createGain();
+  osc.type = c.w;
+  osc.frequency.setValueAtTime(c.f0, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, c.f1), t + c.dur);
+  g.gain.setValueAtTime(c.vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + c.dur);
+  osc.connect(g); g.connect(a.destination);
+  osc.start(t); osc.stop(t + c.dur + 0.02);
+}
+
+/* ---------- 僵尸像素贴图 ---------- */
+function pxTexture(painter, size = 16) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  painter(g, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+function fillNoise(g, size, base, variance) {
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const v = (Math.random() - 0.5) * variance;
+    g.fillStyle = 'rgb(' + clamp255(base[0] + v) + ',' + clamp255(base[1] + v) + ',' + clamp255(base[2] + v) + ')';
+    g.fillRect(x, y, 1, 1);
+  }
+}
+const ZSKIN = [92, 148, 70], ZSHIRT = [58, 76, 142], ZPANTS = [42, 52, 98];
+const TEX_ZHEAD = pxTexture((g, s) => {
+  fillNoise(g, s, ZSKIN, 26);
+  g.fillStyle = 'rgba(38,68,26,.6)'; g.fillRect(0, 0, s, 2);          // 头顶阴影
+  g.fillStyle = '#14240d'; g.fillRect(2, 6, 4, 2); g.fillRect(10, 6, 4, 2);  // 眼窝
+  g.fillStyle = '#d6ffb8'; g.fillRect(3, 6, 1, 1); g.fillRect(11, 6, 1, 1);  // 眼白
+  g.fillStyle = 'rgba(28,48,18,.85)'; g.fillRect(5, 12, 6, 2);        // 嘴
+});
+const TEX_ZBODY = pxTexture((g, s) => {
+  fillNoise(g, s, ZSHIRT, 22);
+  g.fillStyle = 'rgba(0,0,0,.24)'; g.fillRect(0, 0, 2, s); g.fillRect(s - 2, 0, 2, s);
+  g.fillStyle = 'rgba(255,255,255,.10)'; g.fillRect(0, 0, s, 2);
+});
+const TEX_ZARM = pxTexture((g, s) => {
+  fillNoise(g, s, ZSKIN, 24);
+  g.fillStyle = 'rgb(40,54,104)'; g.fillRect(0, 0, s, 5);             // 袖子
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, s - 3, s, 3);
+});
+const TEX_ZLEG = pxTexture((g, s) => {
+  fillNoise(g, s, ZPANTS, 20);
+  g.fillStyle = 'rgb(28,36,72)'; g.fillRect(0, s - 4, s, 4);          // 鞋
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, s, 2);
+});
+
+/* 僵尸需要光照才有立体感（世界材质是 Basic，不受灯光影响） */
+const sunLight = new THREE.DirectionalLight(0xffffff, 1.15);
+sunLight.position.set(0.45, 1, 0.3);
+scene.add(sunLight);
+scene.add(new THREE.AmbientLight(0xcfe2ff, 0.85));
+
+/* ---------- 僵尸血条 ---------- */
+function makeHpSprite() {
+  const c = document.createElement('canvas');
+  c.width = 40; c.height = 6;
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.scale.set(0.78, 0.12, 1);
+  sp.userData = { canvas: c, tex };
+  return sp;
+}
+function drawHpSprite(sp, ratio) {
+  const c = sp.userData.canvas, g = c.getContext('2d');
+  g.clearRect(0, 0, 40, 6);
+  g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(0, 0, 40, 6);
+  g.fillStyle = ratio > 0.5 ? '#5ad14f' : (ratio > 0.25 ? '#ffc53d' : '#e2483d');
+  g.fillRect(1, 1, Math.max(0, Math.round(38 * ratio)), 4);
+  sp.userData.tex.needsUpdate = true;
+}
+
+/* ---------- 创建僵尸 ---------- */
+function limb(w, h, d, mat, x, y, z) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.y = -h / 2;
+  pivot.add(m);
+  return pivot;
+}
+function createZombie() {
+  const mats = {
+    head: new THREE.MeshLambertMaterial({ map: TEX_ZHEAD }),
+    body: new THREE.MeshLambertMaterial({ map: TEX_ZBODY }),
+    arm:  new THREE.MeshLambertMaterial({ map: TEX_ZARM }),
+    leg:  new THREE.MeshLambertMaterial({ map: TEX_ZLEG }),
+  };
+  const group = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), mats.head);
+  head.position.y = 1.67;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.62, 0.28), mats.body);
+  body.position.y = 1.11;
+  const armL = limb(0.18, 0.56, 0.18, mats.arm, -0.34, 1.38, 0);
+  const armR = limb(0.18, 0.56, 0.18, mats.arm,  0.34, 1.38, 0);
+  const legL = limb(0.20, 0.80, 0.20, mats.leg, -0.13, 0.80, 0);
+  const legR = limb(0.20, 0.80, 0.20, mats.leg,  0.13, 0.80, 0);
+  const hp = makeHpSprite();
+  hp.position.y = 2.18;
+  group.add(head, body, armL, armR, legL, legR, hp);
+
+  const z = {
+    group, mats, head, body, armL, armR, legL, legR, hp,
+    pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0,
+    hpVal: 30, maxHp: 30, dead: false, deadTimer: 0,
+    state: 'wander', target: new THREE.Vector3(), thinkTimer: Math.random(),
+    breakTarget: null, breakProgress: 0, attackCd: 0, hurtTimer: 0,
+    swingBoost: 0, walkPhase: Math.random() * 6.28, growlTimer: 2 + Math.random() * 6,
+    onGround: false,
+  };
+  group.traverse(o => { if (o.isMesh) o.userData.zombie = z; });
+  scene.add(group);
+  return z;
+}
+
+function zombieGroundY(x, z) {
+  const fx = Math.floor(x), fz = Math.floor(z);
+  for (let y = WY - 1; y > 0; y--) if (getBlock(fx, y, fz) !== AIR) return y + 1;
+  return 12;
+}
+function placeZombieAtSpawn(z) {
+  let x = 48, zz = 48, tries = 0;
+  do {
+    const a = Math.random() * Math.PI * 2, d = 18 + Math.random() * 22;
+    x = player.pos.x + Math.cos(a) * d;
+    zz = player.pos.z + Math.sin(a) * d;
+    tries++;
+  } while ((x < 2 || x > WX - 3 || zz < 2 || zz > WZ - 3) && tries < 30);
+  x = Math.min(WX - 3, Math.max(2, x));
+  zz = Math.min(WZ - 3, Math.max(2, zz));
+  z.pos.set(x, zombieGroundY(x, zz), zz);
+  z.vel.set(0, 0, 0);
+  z.group.rotation.set(0, 0, 0);
+  z.group.position.copy(z.pos);
+  z.hp.visible = true;
+  z.dead = false; z.deadTimer = 0; z.hpVal = z.maxHp; z.breakTarget = null; z.breakProgress = 0;
+  drawHpSprite(z.hp, 1);
+}
+function initZombies() {
+  for (let i = 0; i < ZOMBIE_COUNT; i++) {
+    const z = createZombie();
+    placeZombieAtSpawn(z);
+    zombies.push(z);
+  }
+}
+
+/* ---------- 碰撞 ---------- */
+function zombieCollide(px, py, pz) {
+  const x0 = Math.floor(px - ZB_RADIUS), x1 = Math.floor(px + ZB_RADIUS);
+  const y0 = Math.floor(py), y1 = Math.floor(py + ZB_HEIGHT - 0.02);
+  const z0 = Math.floor(pz - ZB_RADIUS), z1 = Math.floor(pz + ZB_RADIUS);
+  for (let x = x0; x <= x1; x++)
+    for (let y = y0; y <= y1; y++)
+      for (let z = z0; z <= z1; z++)
+        if (getBlock(x, y, z) !== AIR) return { x, y, z };
+  return null;
+}
+
+/* 被方块挡住 → 决定：拆掉它 / 跳过去 / 重新决策 */
+function handleObstacle(z, hit) {
+  const d = Math.hypot(hit.x + 0.5 - z.pos.x, hit.z + 0.5 - z.pos.z);
+  const relY = hit.y - Math.floor(z.pos.y);
+  if (d < 2.0 && relY >= -1 && relY <= 2) {
+    z.breakTarget = { x: hit.x, y: hit.y, z: hit.z };
+    z.state = 'break';
+  } else if (z.onGround) {
+    z.vel.y = 8.4;                       // 起跳越障
+  } else {
+    z.thinkTimer = 0;
+  }
+}
+
+function moveZombie(z, dx, dz, dt) {
+  let nx = z.pos.x + dx;
+  if (zombieCollide(nx, z.pos.y, z.pos.z)) handleObstacle(z, zombieCollide(nx, z.pos.y, z.pos.z));
+  else z.pos.x = nx;
+
+  let nz = z.pos.z + dz;
+  if (zombieCollide(z.pos.x, z.pos.y, nz)) handleObstacle(z, zombieCollide(z.pos.x, z.pos.y, nz));
+  else z.pos.z = nz;
+
+  z.vel.y -= GRAVITY * dt;
+  if (z.vel.y < -55) z.vel.y = -55;
+  const ny = z.pos.y + z.vel.y * dt;
+  const hitY = zombieCollide(z.pos.x, ny, z.pos.z);
+  z.onGround = false;
+  if (hitY) {
+    if (z.vel.y < 0) { z.pos.y = Math.floor(ny) + 1; z.onGround = true; }
+    z.vel.y = 0;
+  } else z.pos.y = ny;
+
+  if (z.pos.y < -10 || z.pos.x < 1 || z.pos.x > WX - 1 || z.pos.z < 1 || z.pos.z > WZ - 1) placeZombieAtSpawn(z);
+}
+
+/* ---------- 决策：追玩家 / 拆玩家建筑 / 游荡 ---------- */
+function decideTarget(z, distP) {
+  if (!playerStats.dead && distP < 16) {
+    z.state = 'chase';
+    z.target.copy(player.pos);
+    z.breakTarget = null;
+    return;
+  }
+  let best = null, bestD = 26;
+  for (const b of placedBlocks.values()) {
+    const d = Math.hypot(b.x + 0.5 - z.pos.x, b.z + 0.5 - z.pos.z);
+    if (d < bestD && Math.abs(b.y - z.pos.y) < 6) { bestD = d; best = b; }
+  }
+  if (best) {
+    z.state = 'siege';
+    z.target.set(best.x + 0.5, best.y, best.z + 0.5);
+    z.breakTarget = null;
+    return;
+  }
+  z.state = 'wander';
+  const a = Math.random() * Math.PI * 2, d = 4 + Math.random() * 10;
+  z.target.set(
+    Math.min(WX - 2, Math.max(2, z.pos.x + Math.cos(a) * d)),
+    z.pos.y,
+    Math.min(WZ - 2, Math.max(2, z.pos.z + Math.sin(a) * d))
+  );
+  z.breakTarget = null;
+}
+
+/* ---------- 拆家：破坏进度 → 方块消失 + 粒子 + 音效 ---------- */
+function processBreaking(z, dt) {
+  const bt = z.breakTarget;
+  if (!bt) return;
+  const cur = getBlock(bt.x, bt.y, bt.z);
+  const d = Math.hypot(bt.x + 0.5 - z.pos.x, bt.z + 0.5 - z.pos.z);
+  if (cur === AIR || d > 2.3) {
+    z.breakTarget = null; z.breakProgress = 0;
+    if (z.state === 'break') { z.state = 'wander'; z.thinkTimer = 0; }
+    return;
+  }
+  z.breakProgress += dt;
+  if (z.breakProgress < 0.8) return;
+
+  const key = bkey(bt.x, bt.y, bt.z);
+  const wasPlaced = placedBlocks.has(key);
+  placedBlocks.delete(key);
+  setBlock(bt.x, bt.y, bt.z, AIR);
+  rebuildAt(bt.x, bt.z);
+  brokenByZombie++;
+  spawnBreakParticles(bt.x, bt.y, bt.z, BLOCK_COLOR[cur] || 0x999999);
+  sfx('break');
+  if (wasPlaced) killfeed('僵尸拆掉了你的' + blockName(cur) + '！');
+  updateHud();
+  z.breakTarget = null; z.breakProgress = 0; z.state = 'wander'; z.thinkTimer = 0;
+}
+
+/* ---------- 僵尸动画 + 主更新 ---------- */
+const _zt = new THREE.Vector3();
+function updateZombie(z, dt) {
+  if (z.dead) {
+    z.deadTimer -= dt;
+    z.group.rotation.x = Math.min(Math.PI / 2, z.group.rotation.x + dt * 2.6);
+    z.group.position.y -= dt * 0.55;
+    if (z.deadTimer <= 0) {
+      scene.remove(z.group);
+      z.group.traverse(o => {
+        if (o.isMesh) { o.geometry.dispose(); }
+        if (o.isSprite && o.material.map) o.material.map.dispose();
+      });
+      for (const k in z.mats) z.mats[k].dispose();
+      const i = zombies.indexOf(z);
+      if (i >= 0) zombies.splice(i, 1);
+      const nz = createZombie();
+      placeZombieAtSpawn(nz);
+      zombies.push(nz);
+    }
+    return;
+  }
+
+  const toP = _zt.subVectors(player.pos, z.pos);
+  const distP = toP.length();
+
+  z.thinkTimer -= dt;
+  if (z.thinkTimer <= 0) { z.thinkTimer = 0.5 + Math.random() * 0.5; decideTarget(z, distP); }
+
+  z.attackCd -= dt;
+  z.hurtTimer -= dt;
+  if (z.hurtTimer <= 0) setZombieTint(z, 1);
+
+  processBreaking(z, dt);
+
+  if (z.state === 'break' && z.breakTarget) {
+    const bt = z.breakTarget;
+    z.yaw = Math.atan2(bt.x + 0.5 - z.pos.x, bt.z + 0.5 - z.pos.z);
+    moveZombie(z, 0, 0, dt);
+  } else {
+    const tx = z.target.x - z.pos.x, tz = z.target.z - z.pos.z;
+    const d = Math.hypot(tx, tz);
+    if (d > 0.45) {
+      const speed = z.state === 'chase' ? 2.35 : (z.state === 'siege' ? 1.85 : 0.9);
+      z.yaw = Math.atan2(tx, tz);
+      moveZombie(z, tx / d * speed * dt, tz / d * speed * dt, dt);
+      z.walkPhase += dt * speed * 3.4;
+    } else if (z.state === 'wander') {
+      z.thinkTimer = 0;
+    }
+  }
+
+  // 碰到玩家 → 造成伤害
+  if (distP < 1.45 && Math.abs(player.pos.y - z.pos.y) < 1.9 && z.attackCd <= 0 && !playerStats.dead) {
+    z.attackCd = 1.15;
+    z.swingBoost = 0.5;
+    damagePlayer(9);
+    sfx('pain');
+  }
+
+  // 同类之间轻微分离，避免叠成一坨
+  for (const o of zombies) {
+    if (o === z || o.dead) continue;
+    const dx = z.pos.x - o.pos.x, dz = z.pos.z - o.pos.z;
+    const dd = Math.hypot(dx, dz);
+    if (dd > 0.001 && dd < 0.75) {
+      const push = (0.75 - dd) * 2.2 * dt;
+      const nx = z.pos.x + dx / dd * push, nz = z.pos.z + dz / dd * push;
+      if (!zombieCollide(nx, z.pos.y, z.pos.z)) { z.pos.x = nx; z.pos.z = nz; }
+    }
+  }
+
+  // 低吼
+  z.growlTimer -= dt;
+  if (z.growlTimer <= 0) {
+    z.growlTimer = 4 + Math.random() * 7;
+    if (distP < 22) sfx('growl');
+  }
+
+  // 应用位姿与动画
+  z.group.position.copy(z.pos);
+  z.group.rotation.y = z.yaw;
+  const swing = Math.sin(z.walkPhase) * 0.55;
+  if (z.state === 'break' && z.breakTarget) {
+    const s = Math.sin(performance.now() * 0.022);
+    z.armL.rotation.x = -1.35 + s * 0.55;
+    z.armR.rotation.x = -1.35 - s * 0.55;
+    z.head.rotation.x = Math.sin(performance.now() * 0.013) * 0.2;
+  } else {
+    z.armL.rotation.x = -1.42 + swing * 0.26 + z.swingBoost * 2.2;
+    z.armR.rotation.x = -1.42 - swing * 0.26 + z.swingBoost * 2.2;
+    z.head.rotation.x = 0;
+  }
+  z.legL.rotation.x = swing;
+  z.legR.rotation.x = -swing;
+  if (z.swingBoost > 0) z.swingBoost = Math.max(0, z.swingBoost - dt);
+}
+
+function updateZombies(dt) {
+  for (let i = zombies.length - 1; i >= 0; i--) updateZombie(zombies[i], dt);
+}
+
+/* ---------- 玩家攻击僵尸（准星射线） ---------- */
+const _zRay = new THREE.Raycaster();
+const _center = new THREE.Vector2(0, 0);
+const _hitMeshes = [];
+function tryAttackZombie() {
+  _zRay.setFromCamera(_center, camera);
+  _zRay.far = 6;
+  _hitMeshes.length = 0;
+  for (const z of zombies) {
+    if (z.dead) continue;
+    z.group.traverse(o => { if (o.isMesh) _hitMeshes.push(o); });
+  }
+  const hits = _zRay.intersectObjects(_hitMeshes, false);
+  if (!hits.length) return false;
+  const z = hits[0].object.userData.zombie;
+  if (!z) return false;
+  hurtZombie(z, 9);
+  return true;
+}
+function setZombieTint(z, ok) {
+  const c = ok ? 0xffffff : 0xff7a66;
+  for (const k in z.mats) z.mats[k].color.setHex(c);
+}
+function hurtZombie(z, dmg) {
+  if (z.dead) return;
+  z.hpVal -= dmg;
+  z.hurtTimer = 0.15;
+  setZombieTint(z, 0);
+  drawHpSprite(z.hp, Math.max(0, z.hpVal / z.maxHp));
+  sfx('hit');
+  const kx = z.pos.x - player.pos.x, kz = z.pos.z - player.pos.z;
+  const kd = Math.hypot(kx, kz) || 1;
+  z.vel.x += kx / kd * 4.6;
+  z.vel.z += kz / kd * 4.6;
+  z.vel.y = 3.6;
+  if (z.hpVal <= 0) {
+    z.dead = true;
+    z.deadTimer = 1.5;
+    z.hp.visible = false;
+    playerStats.kills++;
+    sfx('die');
+    killfeed('你击杀了一只僵尸！');
+    updateHud();
+  }
+}
+
+/* ---------- 玩家血量 / 受击 / 重生 ---------- */
+const hpFillEl = document.getElementById('hpfill');
+const hpNumEl = document.getElementById('hpnum');
+const zCountEl = document.getElementById('zcount');
+const kCountEl = document.getElementById('kcount');
+const bCountEl = document.getElementById('bcount');
+const dmgEl = document.getElementById('damage');
+const feedEl = document.getElementById('killfeed');
+
+function updateHud() {
+  hpFillEl.style.width = Math.max(0, playerStats.hp / playerStats.maxHp * 100) + '%';
+  hpNumEl.textContent = Math.ceil(Math.max(0, playerStats.hp));
+  zCountEl.textContent = '僵尸 ' + zombies.filter(z => !z.dead).length;
+  kCountEl.textContent = '击杀 ' + playerStats.kills;
+  bCountEl.textContent = '被破坏 ' + brokenByZombie;
+}
+function killfeed(text) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  feedEl.appendChild(d);
+  while (feedEl.children.length > 4) feedEl.removeChild(feedEl.firstChild);
+  setTimeout(() => {
+    d.style.transition = 'opacity .45s';
+    d.style.opacity = '0';
+    setTimeout(() => d.remove(), 480);
+  }, 2600);
+}
+function flashDamage() {
+  dmgEl.style.opacity = '1';
+  setTimeout(() => { dmgEl.style.opacity = '0'; }, 150);
+}
+function damagePlayer(amount) {
+  if (playerStats.dead) return;
+  playerStats.hp = Math.max(0, playerStats.hp - amount);
+  flashDamage();
+  updateHud();
+  if (playerStats.hp <= 0) {
+    playerStats.dead = true;
+    playerStats.respawnTimer = 2.6;
+    showHint('你被僵尸打败了……正在重生');
+    sfx('die');
+  }
+}
+function updatePlayerState(dt) {
+  if (!playerStats.dead) return;
+  playerStats.respawnTimer -= dt;
+  if (playerStats.respawnTimer <= 0) {
+    playerStats.dead = false;
+    playerStats.hp = playerStats.maxHp;
+    respawn();
+    showHint('已重生，小心身边的僵尸！');
+    updateHud();
+  }
+}
+
+/* ---------- 方块破坏粒子 ---------- */
+const particles = [];
+const _pGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+const _pMats = Object.create(null);
+function pMat(color) {
+  if (!_pMats[color]) _pMats[color] = new THREE.MeshBasicMaterial({ color });
+  return _pMats[color];
+}
+function spawnBreakParticles(x, y, z, color) {
+  for (let i = 0; i < 10; i++) {
+    const m = new THREE.Mesh(_pGeo, pMat(color));
+    m.position.set(
+      x + 0.5 + (Math.random() - 0.5) * 0.7,
+      y + 0.5 + (Math.random() - 0.5) * 0.7,
+      z + 0.5 + (Math.random() - 0.5) * 0.7
+    );
+    m.userData.vel = new THREE.Vector3(
+      (Math.random() - 0.5) * 3.4, 2 + Math.random() * 2.6, (Math.random() - 0.5) * 3.4);
+    m.userData.life = 0.75 + Math.random() * 0.45;
+    scene.add(m);
+    particles.push(m);
+  }
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.userData.life -= dt;
+    if (p.userData.life <= 0) { scene.remove(p); particles.splice(i, 1); continue; }
+    p.userData.vel.y -= 19 * dt;
+    p.position.addScaledVector(p.userData.vel, dt);
+    p.rotation.x += dt * 4.5;
+    p.rotation.y += dt * 3.2;
+    p.scale.setScalar(Math.max(0.08, p.userData.life));
+  }
+}
+
+/* ============================================================
+   11. 初始化 & 主循环
+   ============================================================ */
+generateWorld();
+
+// 构建所有区块
+for (let cx = 0; cx < CX_COUNT; cx++) {
+  for (let cz = 0; cz < CZ_COUNT; cz++) {
+    buildChunk(cx, cz);
+  }
+}
+
+buildHotbar();
+respawn();
+initZombies();
+updateHud();
+camera.position.set(player.pos.x, player.pos.y + player.eye, player.pos.z);
+
+let lastTime = performance.now();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  updatePlayer(dt);
+  updateZombies(dt);
+  updateParticles(dt);
+  updatePlayerState(dt);
+
+  // 方块高亮
+  const hit = raycastBlock();
+  if (hit) {
+    highlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+    highlight.visible = true;
+  } else {
+    highlight.visible = false;
+  }
+
+  renderer.render(scene, camera);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
