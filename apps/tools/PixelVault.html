@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<!--
+  PixelVault — Privacy Shield for Portrait Photos / 职业照像素护盾
+
+  Purpose: turn a portrait photo into a sequence of flat-color pixel blocks,
+  then serialize it as a compact string of numbers that can fully reconstruct
+  the pixelated image in real time. Everything runs locally in the browser.
+
+  用途：把职业照转成纯色像素方块，再序列化为一串可实时还原的数字串。
+  所有运算均在本地浏览器完成，不发起任何网络请求。
+
+  No dependencies. No external links. No telemetry.
+
+  ---- String format / 数字串格式 ----
+    v1.<mask>.<dither>.<palSize>|<cols>x<rows>|<palette>|<indices>
+    v1.<掩码>.<抖动>.<色数>|<列>x<行>|<调色板>|<索引流>
+
+    mask    0 = none, 1 = 2 levels, 2 = 4 levels, 3 = 8 levels
+    dither  0 = none, 1 = Floyd-Steinberg error diffusion
+    palSize 2..256 (number of entries in the palette table)
+    cols    2..512  |  rows 2..512
+    palette comma-separated RRGGBB hex, exactly palSize entries
+    indices comma-separated decimal base-36 indices, exactly cols*rows entries
+
+    Example: v1.0.0.256|28x42|000000,010101,...|9,9,a,1f,...
+
+  ---- License ----
+  Released into the public domain (Unlicense). No rights reserved.
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title data-i18n="page_title">PixelVault · 职业照像素护盾</title>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#121826; --panel2:#0f1520; --line:#232c3d;
+    --txt:#e6ecf5; --dim:#94a0b5; --acc:#4dd4ac; --acc2:#3a8dff;
+    --warn:#f5b544; --danger:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#152036 0%,var(--bg) 60%);
+       color:var(--txt);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       min-height:100vh;padding:28px 18px 60px}
+  .wrap{max-width:1120px;margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+  h1{margin:0;font-size:24px;letter-spacing:.5px}
+  h1 span{color:var(--acc)}
+  .sub{color:var(--dim);font-size:13px;margin-top:6px}
+  .langbtn{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:8px;
+           padding:8px 14px;font-size:13px;cursor:pointer;white-space:nowrap}
+  .langbtn:hover{border-color:var(--acc);color:var(--acc)}
+  .langbtn b{color:var(--acc);font-weight:600}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card h2{margin:0 0 14px;font-size:16px;display:flex;align-items:center;gap:8px}
+  .card h2::before{content:"";width:4px;height:15px;background:var(--acc);border-radius:3px}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
+  .row label{min-width:92px;color:var(--dim);font-size:13px}
+  input[type=range]{flex:1;accent-color:var(--acc)}
+  .val{font-variant-numeric:tabular-nums;color:var(--acc);font-size:13px;min-width:66px;text-align:right}
+  select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:13px}
+  .btn{background:var(--acc);color:#06120e;border:none;border-radius:8px;padding:10px 16px;font-weight:600;
+       cursor:pointer;font-size:14px}
+  .btn:hover{filter:brightness(1.08)}
+  .btn.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line);font-weight:500}
+  .btn.ghost:hover{border-color:var(--acc);color:var(--acc)}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:34px 16px;text-align:center;cursor:pointer;
+        background:var(--panel2);transition:.15s}
+  .drop:hover,.drop.on{border-color:var(--acc);background:#101d1a}
+  .drop .big{font-size:28px;margin-bottom:6px}
+  /* 关键：不用 width:100%；用固有尺寸 + height:auto，max-width 缩小时保持长宽比，杜绝拉伸 */
+  canvas{width:auto;height:auto;max-width:100%;border-radius:10px;border:1px solid var(--line);background:#000;display:block;margin:0 auto}
+  .hd-right{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+  .author{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px 8px 8px}
+  .author canvas{width:44px;height:60px;border-radius:8px;border:1px solid var(--line);image-rendering:pixelated;margin:0;flex:none}
+  .author .txt{font-size:12px;line-height:1.5}
+  .author .name{font-weight:700;color:var(--txt);font-size:13px}
+  .author a{color:#7dd3fc;text-decoration:none}
+  .author a:hover{text-decoration:underline}
+  .author .sub{color:var(--dim);font-size:11px}
+  .thumb{width:100%;max-height:300px;object-fit:contain;display:none;border-radius:10px}
+  textarea{width:100%;height:140px;background:#070b12;color:#8fe3c6;border:1px solid var(--line);
+           border-radius:9px;padding:12px;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;
+           resize:vertical;word-break:break-all}
+  .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .stat div{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px}
+  .stat b{display:block;font-size:16px;color:var(--acc);font-variant-numeric:tabular-nums}
+  .stat span{font-size:11px;color:var(--dim)}
+  .notice{margin-top:18px;background:#122028;border:1px solid #1e3944;border-left:3px solid var(--acc2);
+          border-radius:10px;padding:14px 18px;font-size:13px;color:#c3d3e2}
+  .notice b{color:#fff}
+  .notice ol{margin:8px 0 0;padding-left:20px}
+  .notice li{margin:5px 0}
+  footer{margin-top:22px;color:var(--dim);font-size:12px;text-align:center;line-height:1.9}
+  .full{grid-column:1/-1}
+  .pill{display:inline-block;background:#10261f;color:var(--acc);border:1px solid #1c4437;
+        border-radius:20px;padding:3px 10px;font-size:11px;margin-left:8px;vertical-align:middle}
+  #cellTip{font-size:12px;color:var(--warn);min-height:20px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 data-i18n="h1">PixelVault · <span>职业照像素护盾</span></h1>
+      <div class="sub" data-i18n="subtitle">把人像压成纯色方块网格 → 序列化为一串数字 → 由数字串实时还原。全程本地运算。</div>
+    </div>
+    <div class="hd-right">
+      <div class="author">
+        <canvas id="authorCanvas" width="33" height="49"></canvas>
+        <div class="txt">
+          <div class="name">Shudong YANG</div>
+          <a href="https://g9g99g9g.github.io/" target="_blank" rel="noopener">g9g99g9g.github.io</a>
+          <div class="sub" data-i18n="author_sub">Entertainment Computing · Dalian Jiaotong University</div>
+        </div>
+      </div>
+      <button class="langbtn" id="langBtn" onclick="toggleLang()" title="Switch language"></button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- 左：输入与编码 -->
+    <section class="card">
+      <h2 data-i18n="encode_title">① 输入与像素化</h2>
+      <div class="drop" id="drop">
+        <div class="big">📷</div>
+        <div data-i18n="drop_main">点击选择，或把人像照片拖到这里</div>
+        <div style="color:var(--dim);font-size:12px;margin-top:6px" data-i18n="drop_sub">JPG / PNG / WEBP · 图片只在本页内存中处理</div>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <img class="thumb" id="preview" alt="preview">
+
+      <div class="row">
+        <label data-i18n="cols">横向格数</label>
+        <input type="range" id="cols" min="8" max="120" value="28">
+        <span class="val" id="colsV">28</span>
+      </div>
+      <div class="row">
+        <label data-i18n="rows">纵向格数</label>
+        <input type="range" id="rows" min="8" max="180" value="42">
+        <span class="val" id="rowsV">42</span>
+      </div>
+      <div class="row">
+        <label data-i18n="palette">调色板色数</label>
+        <input type="range" id="pal" min="2" max="256" value="256" step="1">
+        <span class="val" id="palV">256</span>
+      </div>
+      <div class="row">
+        <label data-i18n="dither">误差扩散</label>
+        <select id="dither">
+          <option value="0" data-i18n="dither_0">关闭（色块更干净）</option>
+          <option value="1" data-i18n="dither_1">开启 Floyd–Steinberg（层次更丰富）</option>
+        </select>
+      </div>
+      <div class="row">
+        <label data-i18n="mask">色阶掩码</label>
+        <select id="mask">
+          <option value="0" data-i18n="mask_0">不启用</option>
+          <option value="1" data-i18n="mask_1">2 级（只留明暗，纹理几乎全无）· 推荐</option>
+          <option value="2" data-i18n="mask_2">4 级（轻像素画感）</option>
+          <option value="3" data-i18n="mask_3">8 级（保留较多细节）</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn" onclick="encode()" data-i18n="btn_encode">生成数字串 →</button>
+        <button class="btn ghost" onclick="useSample()" data-i18n="btn_sample">载入示例</button>
+        <span style="color:var(--dim);font-size:12px" data-i18n="hint">格数越少，保留的特征越少</span>
+      </div>
+      <canvas id="cvEnc" width="300" height="440" style="display:none;margin-top:16px"></canvas>
+    </section>
+
+    <!-- 右：解码 -->
+    <section class="card">
+      <h2 data-i18n="decode_title">② 实时还原与编辑 <span class="pill" data-i18n="pill">LIVE</span></h2>
+      <div class="row">
+        <label data-i18n="scale">显示倍率</label>
+        <input type="range" id="zoom" min="4" max="40" value="14">
+        <span class="val" id="zoomV">14x</span>
+      </div>
+      <canvas id="cvDec" width="392" height="588"></canvas>
+      <div id="cellTip"></div>
+      <div class="row" style="justify-content:center">
+        <label style="min-width:auto;color:var(--dim);font-size:12px" data-i18n="brush">单格改色</label>
+        <input type="color" id="brush" value="#4dd4ac" style="width:38px;height:30px;background:none;border:none;cursor:pointer">
+        <button class="btn ghost" onclick="setMode('brush')" id="modeBtn" data-i18n="btn_brush">进入涂色</button>
+      </div>
+      <div class="stat">
+        <div><b id="sGrid">–</b><span data-i18n="stat_grid">网格</span></div>
+        <div><b id="sCells">–</b><span data-i18n="stat_cells">方块总数</span></div>
+        <div><b id="sChars">–</b><span data-i18n="stat_chars">数字串字符</span></div>
+      </div>
+    </section>
+
+    <!-- 数字串 -->
+    <section class="card full">
+      <h2 data-i18n="string_title">③ 数字串（成果物）</h2>
+      <textarea id="out" spellcheck="false" data-i18n-ph="out_ph" placeholder="v1.0.0.256|28x42|000000,010101,...|9,9,a,1f,..."></textarea>
+      <div class="row" style="margin-top:12px">
+        <button class="btn" onclick="copyStr()" data-i18n="btn_copy">复制数字串</button>
+        <button class="btn ghost" onclick="downloadStr()" data-i18n="btn_dl">下载 .txt</button>
+        <button class="btn ghost" onclick="downloadPNG()" data-i18n="btn_png">导出像素图 PNG</button>
+        <button class="btn ghost" onclick="renderFromBox()" data-i18n="btn_render">▶ 由数字串还原</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="notice">
+    <b data-i18n="notice_title">使用说明</b>
+    <ol>
+      <li data-i18n="n1">格数建议控制在 40×60 以内。此时面部特征点、皮肤纹理等高频信息基本被抹除，人眼仍可辨识轮廓与五官。</li>
+      <li data-i18n="n2">调色板色数降到 16 色以下，可进一步削弱色阶层次，数字串也会更短。</li>
+      <li data-i18n="n3">「2 级 + 256 色 + 无抖动」得到的数字串最短，约为格数的 8 倍字符。</li>
+      <li data-i18n="n4">数字串格式：<code>v1.&lt;mask&gt;.&lt;dither&gt;.&lt;palSize&gt;|&lt;cols&gt;x&lt;rows&gt;|&lt;palette&gt;|&lt;indices&gt;</code>，调色板为逗号分隔的 RRGGBB，索引流为逗号分隔的 base-36 下标。</li>
+      <li data-i18n="n5">关闭页面即丢失原图缓存，本工具不写入本地存储，不发起任何网络请求。</li>
+    </ol>
+  </div>
+
+  <footer>
+    <div data-i18n="foot1">PixelVault · 单文件、零依赖、可离线运行 · 数字串格式详见文件头部注释</div>
+    <div data-i18n="foot2">Released into the public domain (Unlicense)</div>
+  </footer>
+</div>
+
+<script>
+/* ---------- i18n ---------- */
+const I18N = {
+  zh:{
+    page_title:"PixelVault · 职业照像素护盾",
+    h1:"PixelVault · <span>职业照像素护盾</span>",
+    subtitle:"把人像压成纯色方块网格 → 序列化为一串数字 → 由数字串实时还原。全程本地运算。",
+    author_sub:"娱乐计算 · 大连交通大学",
+    encode_title:"① 输入与像素化",
+    drop_main:"点击选择，或把人像照片拖到这里",
+    drop_sub:"JPG / PNG / WEBP · 图片只在本页内存中处理",
+    cols:"横向格数", rows:"纵向格数", palette:"调色板色数", dither:"误差扩散", mask:"色阶掩码",
+    dither_0:"关闭（色块更干净）", dither_1:"开启 Floyd–Steinberg（层次更丰富）",
+    mask_0:"不启用", mask_1:"2 级（只留明暗，纹理几乎全无）· 推荐",
+    mask_2:"4 级（轻像素画感）", mask_3:"8 级（保留较多细节）",
+    btn_encode:"生成数字串 →", btn_sample:"载入示例",
+    hint:"格数越少，保留的特征越少",
+    decode_title:"② 实时还原与编辑", pill:"LIVE", scale:"显示倍率", brush:"单格改色",
+    btn_brush:"进入涂色", btn_exit_brush:"退出涂色", tip_brush:"点击任意方块涂色；再点一次按钮可关闭",
+    stat_grid:"网格", stat_cells:"方块总数", stat_chars:"数字串字符",
+    cell_dbl:"第 {x},{y} 格 → #{hex}，点击复制色号",
+    string_title:"③ 数字串（成果物）", out_ph:"v1.0.0.256|28x42|000000,010101,...|9,9,a,1f,...",
+    btn_copy:"复制数字串", btn_dl:"下载 .txt", btn_png:"导出像素图 PNG", btn_render:"▶ 由数字串还原",
+    notice_title:"使用说明",
+    n1:"格数建议控制在 40×60 以内。此时面部特征点、皮肤纹理等高频信息基本被抹除，人眼仍可辨识轮廓与五官。",
+    n2:"调色板色数降到 16 色以下，可进一步削弱色阶层次，数字串也会更短。",
+    n3:"「2 级 + 256 色 + 无抖动」得到的数字串最短，约为格数的 8 倍字符。",
+    n4:"数字串格式：",
+    n5:"关闭页面即丢失原图缓存，本工具不写入本地存储，不发起任何网络请求。",
+    foot1:"单文件、零依赖、可离线运行 · 数字串格式详见文件头部注释",
+    foot2:" Released into the public domain (Unlicense)",
+    toasts:{noimg:"请先载入一张图片", encoded:"已生成数字串", copied:"已复制到剪贴板",
+      downloaded:"已下载", png:"已导出像素图 PNG", badfmt:"格式不正确：应为 v1.mask.dither.palSize|colsxrows|palette|indices",
+      badgrid:"格数与索引数量不符", badpal:"调色板数量与 palSize 不符", oob:"索引越界",
+      restored:"已由数字串还原", cellcopied:"已复制色号", brushOn:"已进入涂色模式", brushOff:"已退出涂色模式"}
+  },
+  en:{
+    page_title:"PixelVault · Portrait Pixel Shield",
+    h1:"PixelVault · <span>Portrait Pixel Shield</span>",
+    subtitle:"Collapse a portrait into a grid of flat-color blocks → serialize it into a string of numbers → reconstruct it in real time. 100% local.",
+    author_sub:"Entertainment Computing · Dalian Jiaotong University",
+    encode_title:"① Input & Pixelate",
+    drop_main:"Click to choose, or drop a portrait here",
+    drop_sub:"JPG / PNG / WEBP · processed in this page's memory only",
+    cols:"Columns", rows:"Rows", palette:"Palette colors", dither:"Error diffusion", mask:"Level mask",
+    dither_0:"Off (cleaner blocks)", dither_1:"On — Floyd–Steinberg (richer tonal range)",
+    mask_0:"None", mask_1:"2 levels (luminance only, texture almost gone) · recommended",
+    mask_2:"4 levels (light pixel-art look)", mask_3:"8 levels (keeps more detail)",
+    btn_encode:"Generate string →", btn_sample:"Load sample",
+    hint:"Fewer blocks means less retained detail",
+    decode_title:"② Live Restore & Edit", pill:"LIVE", scale:"Display scale", brush:"Per-cell color",
+    btn_brush:"Enter painting", btn_exit_brush:"Exit painting", tip_brush:"Click any block to paint; click the button again to turn off",
+    stat_grid:"Grid", stat_cells:"Total blocks", stat_chars:"String length",
+    cell_dbl:"Cell {x},{y} → #{hex}, color code copied",
+    string_title:"③ Number String (the deliverable)", out_ph:"v1.0.0.256|28x42|000000,010101,...|9,9,a,1f,...",
+    btn_copy:"Copy string", btn_dl:"Download .txt", btn_png:"Export pixel PNG", btn_render:"▶ Restore from string",
+    notice_title:"Notes",
+    n1:"Keep the grid at or below 40×60. At that size high-frequency information such as facial landmarks and skin texture is largely removed, while the human eye can still read the silhouette and features.",
+    n2:"Reducing the palette below 16 colors further flattens tonal gradation and shortens the string.",
+    n3:"\"2 levels + 256 colors + no dithering\" yields the shortest string, roughly 8 characters per block.",
+    n4:"String format: ",
+    n5:"Closing the page discards the cached original. Nothing is written to local storage and no network request is made.",
+    foot1:"Single file, zero dependencies, works offline · full format spec is in the file header comment",
+    foot2:" Released into the public domain (Unlicense)",
+    toasts:{noimg:"Please load an image first", encoded:"Number string generated", copied:"Copied to clipboard",
+      downloaded:"Downloaded", png:"Pixel PNG exported", badfmt:"Invalid format: expected v1.mask.dither.palSize|colsxrows|palette|indices",
+      badgrid:"Grid size does not match index count", badpal:"Palette length does not match palSize", oob:"Index out of range",
+      restored:"Restored from number string", cellcopied:"Color code copied", brushOn:"Painting mode on", brushOff:"Painting mode off"}
+  }
+};
+let LANG = "zh";
+const $ = id => document.getElementById(id);
+
+function applyLang(){
+  const d = I18N[LANG];
+  document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-i18n]").forEach(el=>{
+    const k = el.dataset.i18n;
+    if(d[k] !== undefined) el.innerHTML = d[k];
+  });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el=>{
+    const k = el.dataset.i18nPh;
+    if(k){ el.placeholder = d[k] || ""; }
+  });
+  $("langBtn").innerHTML = LANG === "zh" ? 'EN <b>中</b>' : '<b>EN</b> 中';
+  $("modeBtn").textContent = state.brush ? d.btn_exit_brush : d.btn_brush;
+  $("cellTip").textContent = state.brush ? d.tip_brush : "";
+  buildFormatNote();
+}
+function buildFormatNote(){
+  const el = $("n4");
+  if(!el) return;
+  const fmt = '<code>v1.&lt;mask&gt;.&lt;dither&gt;.&lt;palSize&gt;|&lt;cols&gt;x&lt;rows&gt;|&lt;palette&gt;|&lt;indices&gt;</code>';
+  if(LANG === "zh"){
+    el.innerHTML = "数字串格式：" + fmt + "，调色板为逗号分隔的 RRGGBB，索引流为逗号分隔的 base-36 下标。";
+  }else{
+    el.innerHTML = "String format: " + fmt + ". The palette is comma-separated RRGGBB; indices are comma-separated base-36 values.";
+  }
+}
+function toggleLang(){ LANG = LANG === "zh" ? "en" : "zh"; applyLang(); }
+function t(k){ return I18N[LANG].toasts[k]; }
+let toastTimer;
+function toast(msg){
+  let el = $("toast");
+  if(!el){ el = document.createElement("div"); el.id = "toast";
+    el.style.cssText = "position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:#1d2a3a;"+
+      "color:#e6ecf5;border:1px solid #31435c;border-radius:9px;padding:10px 18px;font-size:13px;"+
+      "box-shadow:0 8px 30px #0008;z-index:99;pointer-events:none";
+    document.body.appendChild(el); }
+  el.textContent = msg; el.style.opacity = 1;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ el.style.opacity = 0; }, 1900);
+}
+
+/* ---------- state & sliders ---------- */
+const state = { img:null, cols:28, rows:42, palette:null, palSize:256,
+                dither:0, mask:0, zoom:14, brush:false, grid:null, gCols:0, gRows:0 };
+
+function bindSlider(id, key, disp, suffix){
+  const el = $(id);
+  el.addEventListener("input", ()=>{
+    state[key] = parseInt(el.value,10);
+    $(disp).textContent = el.value + (suffix || "");
+    if(key === "zoom" && state.grid) drawDecoded();
+  });
+}
+bindSlider("cols","cols","colsV");
+bindSlider("rows","rows","rowsV");
+bindSlider("pal","palSize","palV");
+bindSlider("zoom","zoom","zoomV","x");
+$("dither").addEventListener("change", e => state.dither = parseInt(e.target.value,10));
+$("mask").addEventListener("change", e => state.mask = parseInt(e.target.value,10));
+
+/* ---------- input ---------- */
+const drop = $("drop");
+drop.addEventListener("click", ()=> $("file").click());
+drop.addEventListener("dragover", e=>{ e.preventDefault(); drop.classList.add("on"); });
+drop.addEventListener("dragleave", ()=> drop.classList.remove("on"));
+drop.addEventListener("drop", e=>{
+  e.preventDefault(); drop.classList.remove("on");
+  if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+$("file").addEventListener("change", e=>{ if(e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(f){
+  const r = new FileReader();
+  r.onload = ev=>{
+    const im = new Image();
+    im.onload = ()=>{
+      state.img = im;
+      const p = $("preview"); p.src = im.src; p.style.display = "block";
+      drop.style.display = "none";
+      $("cvEnc").style.display = "block";
+      autoGrid(im);
+      encode();
+    };
+    im.src = ev.target.result;
+  };
+  r.readAsDataURL(f);
+}
+function autoGrid(im){
+  // 让 网格列/行 比 ≈ 原图 宽/高 比，彻底避免 drawImage 拉伸
+  const w = im.width, h = im.height, ar = w/h;
+  const BASE = 44;                       // 长边目标格数
+  let c, r;
+  if(ar >= 1){ c = BASE; r = Math.max(8, Math.round(BASE/ar)); }
+  else       { r = BASE; c = Math.max(8, Math.round(BASE*ar)); }
+  c = Math.max(8, Math.min(120, c));
+  r = Math.max(8, Math.min(180, r));
+  state.cols = c; state.rows = r;
+  $("cols").value = c; $("rows").value = r;
+  $("colsV").textContent = c; $("rowsV").textContent = r;
+}
+function useSample(){
+  const c = document.createElement("canvas"); c.width = 300; c.height = 440;
+  const x = c.getContext("2d");
+  const g = x.createLinearGradient(0,0,300,440);
+  g.addColorStop(0,"#3d6f9e"); g.addColorStop(1,"#c9d6e2");
+  x.fillStyle = g; x.fillRect(0,0,300,440);
+  x.fillStyle = "#e8eef4";
+  x.beginPath(); x.moveTo(20,440); x.lineTo(108,330); x.lineTo(196,330); x.lineTo(284,440); x.fill();
+  x.fillStyle = "#1f3a5c";
+  x.beginPath(); x.moveTo(140,330); x.lineTo(160,330); x.lineTo(176,440); x.lineTo(124,440); x.fill();
+  x.fillStyle = "#d9a882";
+  x.beginPath(); x.ellipse(150,190,78,100,0,0,7); x.fill();
+  x.fillStyle = "#2b211c";
+  x.beginPath(); x.ellipse(150,118,80,44,0,Math.PI,0); x.fill();
+  x.fillStyle = "#3a2a20";
+  x.fillRect(112,182,22,6); x.fillRect(168,182,22,6);
+  x.strokeStyle = "#8a5a48"; x.lineWidth = 4;
+  x.beginPath(); x.moveTo(132,238); x.quadraticCurveTo(150,248,170,238); x.stroke();
+  const im = new Image();
+  im.onload = ()=>{
+    state.img = im;
+    $("preview").src = im.src; $("preview").style.display = "block";
+    drop.style.display = "none"; $("cvEnc").style.display = "block";
+    autoGrid(im);
+    encode();
+  };
+  im.src = c.toDataURL();
+}
+
+/* ---------- color helpers ---------- */
+function hex2rgb(h){ return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)]; }
+function rgb2hex(r,g,b){ return [r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,"0")).join(""); }
+function buildPalette(pixels, n){
+  const bins = 5, step = 256/bins;
+  const hist = new Map();
+  for(let i=0;i<pixels.length;i+=4){
+    const r=pixels[i], g=pixels[i+1], b=pixels[i+2], a=pixels[i+3];
+    if(a < 8) continue;
+    const key = ((r/step)|0)*bins*bins + ((g/step)|0)*bins + ((b/step)|0);
+    let h = hist.get(key);
+    if(!h){ h={r:0,g:0,b:0,n:0}; hist.set(key,h); }
+    h.r+=r; h.g+=g; h.b+=b; h.n++;
+  }
+  let arr = [...hist.values()].map(h=>[h.r/h.n, h.g/h.n, h.b/h.n, h.n]).sort((a,b)=>b[3]-a[3]);
+  if(arr.length === 0) arr = [[0,0,0,1]];
+  if(arr.length <= n) return arr.map(c=>[c[0],c[1],c[2]]);
+  // split boxes by weighted range until n colors
+  let boxes = [{c:arr, lo:0, hi:arr.length-1}];
+  function range(box){
+    let mR=[255,0],mG=[255,0],mB=[255,0];
+    for(let i=box.lo;i<=box.hi;i++){ const c=arr[i];
+      mR[0]=Math.min(mR[0],c[0]); mR[1]=Math.max(mR[1],c[0]);
+      mG[0]=Math.min(mG[0],c[1]); mG[1]=Math.max(mG[1],c[1]);
+      mB[0]=Math.min(mB[0],c[2]); mB[1]=Math.max(mB[1],c[2]); }
+    const w = box.hi-box.lo+1;
+    const rr=(mR[1]-mR[0]), gg=(mG[1]-mG[0]), bb=(mB[1]-mB[0]);
+    return { axis: rr>=gg&&rr>=bb?0:(gg>=bb?1:2), span: Math.max(rr,gg,bb)*Math.sqrt(w) };
+  }
+  while(boxes.length < n){
+    let best=-1, bestScore=-1;
+    boxes.forEach((bx,i)=>{ if(bx.hi>bx.lo){ const s=range(bx).span; if(s>bestScore){bestScore=s;best=i;} } });
+    if(best<0 || bestScore<=0) break;
+    const bx = boxes[best]; const axis = range(bx).axis;
+    const seg = arr.slice(bx.lo, bx.hi+1).sort((a,b)=>a[axis]-b[axis]);
+    for(let i=bx.lo;i<=bx.hi;i++) arr[i]=seg[i-bx.lo];
+    const mid = (bx.lo+bx.hi)>>1;
+    boxes.splice(best,1,{c:null,lo:bx.lo,hi:mid},{c:null,lo:mid+1,hi:bx.hi});
+  }
+  return boxes.map(bx=>{
+    let r=0,g=0,bl=0,w=0;
+    for(let i=bx.lo;i<=bx.hi;i++){ const c=arr[i]; r+=c[0]*c[3]; g+=c[1]*c[3]; bl+=c[2]*c[3]; w+=c[3]; }
+    return [r/w, g/w, bl/w];
+  });
+}
+function nearest(r,g,b,pal){
+  let bi=0, bd=1e12;
+  for(let i=0;i<pal.length;i++){ const c=pal[i];
+    const dr=r-c[0], dg=g-c[1], db=b-c[2];
+    const d=dr*dr*0.30 + dg*dg*0.59 + db*db*0.11;
+    if(d<bd){ bd=d; bi=i; } }
+  return bi;
+}
+function applyMask(r,g,b){
+  const lum = 0.30*r + 0.59*g + 0.11*b;
+  if(state.mask === 1) return lum < 128 ? [22,26,34] : [242,238,228];
+  if(state.mask === 2){ const q = Math.round(lum/85)*85; return [q,q,q]; }
+  if(state.mask === 3){ const q = Math.round(lum/36.4)*36.4; return [q,q,q]; }
+  return [r,g,b];
+}
+
+/* ---------- encode ---------- */
+function encode(){
+  if(!state.img){ toast(t("noimg")); return; }
+  const C = state.cols, R = state.rows;
+  const tmp = document.createElement("canvas"); tmp.width=C; tmp.height=R;
+  const tx = tmp.getContext("2d",{willReadFrequently:true});
+  tx.imageSmoothingEnabled = true; tx.imageSmoothingQuality = "high";
+  tx.drawImage(state.img,0,0,C,R);
+  let src;
+  try{ src = tx.getImageData(0,0,C,R); }
+  catch(err){ toast("getImageData failed"); return; }
+  const px = new Float32Array(src.data.length/4*3);
+  for(let i=0,j=0;i<src.data.length;i+=4,j+=3){
+    const m = applyMask(src.data[i],src.data[i+1],src.data[i+2]);
+    px[j]=m[0]; px[j+1]=m[1]; px[j+2]=m[2];
+  }
+  if(state.dither === 1) diffuse(px,C,R);
+  const u8 = new Uint8ClampedArray(C*R*4);
+  for(let i=0,j=0;i<C*R;i++,j+=3){
+    u8[i*4]=px[j]; u8[i*4+1]=px[j+1]; u8[i*4+2]=px[j+2]; u8[i*4+3]=255;
+  }
+  state.palette = buildPalette(u8, state.palSize);
+  const grid = new Int32Array(C*R);
+  for(let i=0;i<C*R;i++) grid[i] = nearest(u8[i*4],u8[i*4+1],u8[i*4+2], state.palette);
+
+  state.grid = grid; state.gCols = C; state.gRows = R;
+  drawEnc();
+  drawDecoded();
+  $("out").value = serialize(grid, C, R, state.palette);
+  updateStat();
+}
+function diffuse(px,W,H){
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    const i=(y*W+x)*3;
+    const old=[px[i],px[i+1],px[i+2]];
+    const nut=[Math.max(0,Math.min(255,old[0])),Math.max(0,Math.min(255,old[1])),Math.max(0,Math.min(255,old[2]))];
+    const levels = state.mask===1 ? 2 : (state.mask===2 ? 5 : (state.mask===3 ? 8 : 6));
+    const q = nut.map(v=> Math.round(v/(255/(levels-1)))*(255/(levels-1)) );
+    const err=[old[0]-q[0], old[1]-q[1], old[2]-q[2]];
+    px[i]=q[0]; px[i+1]=q[1]; px[i+2]=q[2];
+    const put=(xx,yy,f)=>{ if(xx<0||xx>=W||yy>=H) return; const k=(yy*W+xx)*3;
+      for(let c=0;c<3;c++) px[k+c]+=err[c]*f; };
+    put(x+1,y,7/16); put(x-1,y+1,3/16); put(x,y+1,5/16); put(x+1,y+1,1/16);
+  }
+}
+function serialize(grid,C,R,pal){
+  const palStr = pal.map(c=>rgb2hex(c[0],c[1],c[2])).join(",");
+  const idx = [];
+  for(let i=0;i<grid.length;i++) idx.push(grid[i].toString(36));
+  return `v1.${state.mask}.${state.dither}.${pal.length}|${C}x${R}|${palStr}|${idx.join(",")}`;
+}
+function updateStat(){
+  if(!state.grid) return;
+  $("sGrid").textContent = state.gCols + "×" + state.gRows;
+  $("sCells").textContent = state.gCols * state.gRows;
+  $("sChars").textContent = $("out").value.length.toLocaleString();
+}
+
+/* ---------- draw ---------- */
+function paintGrid(ctx, grid, C, R, cell){
+  ctx.imageSmoothingEnabled = false;
+  const off = document.createElement("canvas"); off.width=C; off.height=R;
+  const octx = off.getContext("2d");
+  const id = octx.createImageData(C,R);
+  const pal = state.palette;
+  for(let i=0;i<grid.length;i++){
+    const c = pal[grid[i]] || [0,0,0];
+    id.data[i*4]=c[0]; id.data[i*4+1]=c[1]; id.data[i*4+2]=c[2]; id.data[i*4+3]=255;
+  }
+  octx.putImageData(id,0,0);
+  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.drawImage(off,0,0,C*cell,R*cell);
+  ctx.strokeStyle="rgba(255,255,255,.045)"; ctx.lineWidth=1;
+  for(let x=0;x<=C;x++){ ctx.beginPath(); ctx.moveTo(x*cell+.5,0); ctx.lineTo(x*cell+.5,R*cell); ctx.stroke(); }
+  for(let y=0;y<=R;y++){ ctx.beginPath(); ctx.moveTo(0,y*cell+.5); ctx.lineTo(C*cell,y*cell); ctx.stroke(); }
+}
+function drawEnc(){
+  const cv=$("cvEnc"), ctx=cv.getContext("2d");
+  const cell = Math.min(cv.width/state.gCols, cv.height/state.gRows);
+  cv.width = state.gCols*cell; cv.height = state.gRows*cell;
+  paintGrid(ctx, state.grid, state.gCols, state.gRows, cell);
+}
+function drawDecoded(){
+  if(!state.grid) return;
+  const cv=$("cvDec"), ctx=cv.getContext("2d"), z=state.zoom;
+  cv.width = state.gCols*z; cv.height = state.gRows*z;
+  paintGrid(ctx, state.grid, state.gCols, state.gRows, z);
+}
+
+/* ---------- decode ---------- */
+function renderFromBox(){
+  const s = $("out").value.trim().replace(/\s+/g,"");
+  const m = s.match(/^v1\.(\d+)\.(\d+)\.(\d+)\|(\d+)x(\d+)\|([^|]+)\|([^|]+)$/);
+  if(!m){ toast(t("badfmt")); return; }
+  const mask=+m[1], dith=+m[2], palN=+m[3], C=+m[4], R=+m[5];
+  const palHex = m[6].split(","), idx = m[7].split(",");
+  if(palHex.length !== palN){ toast(t("badpal")); return; }
+  if(idx.length !== C*R){ toast(t("badgrid")); return; }
+  const pal = palHex.map(hex2rgb);
+  const grid = new Int32Array(C*R);
+  for(let i=0;i<grid.length;i++){ const v=parseInt(idx[i],36);
+    if(isNaN(v)||v<0||v>=palN){ toast(t("oob")); return; } grid[i]=v; }
+  state.mask=mask; state.dither=dith; state.palSize=palN; state.palette=pal;
+  state.grid=grid; state.gCols=C; state.gRows=R;
+  $("mask").value=String(mask); $("dither").value=String(dith);
+  $("pal").value=String(Math.min(256,palN)); $("palV").textContent=palN;
+  $("cols").value=C; $("colsV").textContent=C;
+  $("rows").value=R; $("rowsV").textContent=R;
+  $("zoom").value = Math.max(4, Math.min(40, Math.floor(420/C))); $("zoomV").textContent=$("zoom").value+"x";
+  drawDecoded(); updateStat(); toast(t("restored"));
+}
+
+/* ---------- cell paint ---------- */
+function setMode(on){
+  state.brush = (on === undefined) ? !state.brush : on;
+  $("modeBtn").textContent = state.brush ? I18N[LANG].btn_exit_brush : I18N[LANG].btn_brush;
+  $("cellTip").textContent = state.brush ? I18N[LANG].tip_brush : "";
+  toast(state.brush ? t("brushOn") : t("brushOff"));
+}
+$("modeBtn").addEventListener("click", ()=> setMode());
+$("cvDec").addEventListener("click", e=>{
+  if(!state.grid) return;
+  const cv=$("cvDec"), r=cv.getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)/r.width*state.gCols);
+  const y=Math.floor((e.clientY-r.top)/r.height*state.gRows);
+  if(x<0||y<0||x>=state.gCols||y>=state.gRows) return;
+  const i=y*state.gCols+x;
+  if(state.brush){
+    const h=$("brush").value;
+    let pi = state.palette.findIndex(c=> rgb2hex(c[0],c[1],c[2]).toLowerCase()===h.toLowerCase());
+    if(pi<0){ state.palette.push(hex2rgb(h)); pi=state.palette.length-1; }
+    state.grid[i]=pi;
+    drawDecoded();
+    $("out").value = serialize(state.grid,state.gCols,state.gRows,state.palette);
+    updateStat();
+  }else{
+    const c=state.palette[state.grid[i]];
+    const h=rgb2hex(c[0],c[1],c[2]);
+    navigator.clipboard?.writeText("#"+h);
+    $("cellTip").textContent = I18N[LANG].cell_dbl.replace("{x}",x).replace("{y}",y).replace("{hex}",h.toUpperCase());
+    toast(t("cellcopied"));
+  }
+});
+
+/* ---------- export ---------- */
+function copyStr(){
+  const s=$("out").value; if(!s) return;
+  navigator.clipboard.writeText(s).then(()=>toast(t("copied")),
+    ()=>{ $("out").select(); document.execCommand("copy"); toast(t("copied")); });
+}
+function downloadStr(){
+  const s=$("out").value; if(!s) return;
+  const b=new Blob([s],{type:"text/plain;charset=utf-8"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(b); a.download="pixelvault_string.txt"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  toast(t("downloaded"));
+}
+function downloadPNG(){
+  if(!state.grid) return;
+  const cv=$("cvDec");
+  // Re-render at 1px per cell for a crisp export (avoids grid-line overlay)
+  const off=document.createElement("canvas"); off.width=state.gCols; off.height=state.gRows;
+  paintGrid(off.getContext("2d"), state.grid, state.gCols, state.gRows, 1);
+  off.toBlob(blob=>{
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download=`pixelvault_${state.gCols}x${state.gRows}.png`; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    toast(t("png"));
+  });
+}
+
+// Pixelized portrait sample (palSize=0 → indices segment is a raw RRGGBB stream, 6 hex chars per cell)
+const SAMPLE_STR = "v1.0.1.0|33x49||224a6b2954762c577b2f5c7f2a567c2a567b2f5d81305d7f3663853663863562843765873462863463863161843462853664863764873866893a698c356488336083326083315f822e5c7f2e5b7c2c577a254e71234f711e4a6c1b45681c48691944652e57782d587a3662843360822e5b7f2e5b7e316081325e803c698a3f6d8f406e8e3c6b8b3a698a39688b39688a3e6d8f3c6a8c3d6b8e437293497a9c4473953f6d8f3c6a8c386689366485335f81315d7f2b56792854772451731e4a6c1f4b6d204b6d345f813461823460802d597b2b587b2f5e81315f83366487406e904371934473943c6c8f3b6c8f417192457596406f914372934574954b7b9b507fa0507fa14a78994473943d6c8f386587346083325e813563862e5c7f2a57792753762b587a2752753a66873d6b8b3b67863b6989376385315f833362863c6a8d4776974a7a99497a9b47779a4677984d7e9e47779741719349789a4e7ea05080a05484a55586a7507fa0507fa04372943966893a67893f6c8f416f923f6e91386689326082305d812a56793f6c8c416f903f6c8d416f9042709140709239698e3c6c8f4f7f9f5384a45585a55885a355768c556f7e4e6a7b4c728b497390507d9c5382a35182a25383a55081a24c7b9d4676983f6e913f6e9045749648779a4776984373963a6a8d3261852d5c7f4170904471934472934473954573955080a44d7da24677995282a35f90ae5e81975f737d6b706d686559423c30463e324942393f434453758c5282a35182a44c7d9f4c7b9d4a7a9d4374974374964677994475974676984273953a6a8d346386346386406e8f4271944471934371934b7c9c5282a55081a45485a85884a142525852524c544e426a63573b3427302a1d1a170c252017352e24302d254156625581a05485a74e7fa1497a9c46779a43759849799c4e80a048789a4475973b6b8f36658836668a4271924271933d6e903b6a8d4474964b7c9e5686a75f8fae445c692e2a1f574e425a4b3c6c57484b36273f2d1d2e201222170c140f06211b121b180e2f3d465b8aa95386a84a7c9e4476994172964a7b9d5282a348799942729536668b37678a356589417294437496417092406f914474964c7c9d5a8bab5d859d26292326201564442d9b6c4daa7857a97c5cbf9270b98b6ab486678760452e1f12241f1615140d3f5b6d5284a64a7c9e4475974a7a9c4c7d9e4f80a147789a3b6b8f38688d3b6b8f3463864374954575974776984c7c9e5283a35687a85f8faf32434c1f1b114d2e19aa704bcd936adba27adda780dea982dea982e1ac85dba67eba87664f3e2e3a372e1a21205786a64d80a14374964c7b9d4d7d9f5282a344749638688c3e6e923a6a8f3262874b7b9d467699487999598aa85c8cab5e8eae6596b5262b274d3a287f4a29c0825ad9a076e0ab87e2b08ee6b595e8bda0e8bfa2e4b590d7a47b896b52686358171710466a815284a64c7d9f4e7e9f5484a65989aa49799a3a6b8e3e6f923c6c913566894b7b9d4b7c9d5081a15e8eae6090af5d8eae5c89a6302c215c3c24854d2ac78c64e0a983e3af8ee5b79aebc0a5f0ccb5efcfb8e7be9fdfb08bbb9b828e8275302e243854635688aa4f82a25485a55a8aab5b8bab5080a24d7ea04c7ea14172963162864e7f9f5283a45182a45a8bab6293b25b8cad5a85a04e4637623b1e8e5732c08864e4b193e8b79be2ae90e4b193eac2a9eac6ace9c1a4e7ba9cd0b29bb9aca17b776e435b68588bac5185a65486a65788a85d8ead5b8caa5587a74b7da03a6c912f60855283a35788a85485a65d8fad6a9ab76595b4608ba64036275b34195a3d2672543fb38973e1b49cd1a289b68c76a78a78b29786bc967fe1b495d6ab8bb4a190979288617e8f5587a94f82a45284a55e8eae5f91b05f90b05b8cac4d7ea034668c32668b5183a45a8aab5c8cac6494b26f9dba6b9bb86395b2312c20543119a47b5ecca98ea97c5fbd8c6dd8ad93d3a483dbb091e8d0bde0bda5e1b89bdeb08ca5876f837a7166879c5385a74c7fa05183a46594b35f91b05d8fae5588a94d7fa235698f35698f4d7fa04f80a15182a36494b1709eba6998b56190ad3e302462391b795138806350b08369b98463ecc7abbf85678f644fa0806ecca284e9c3a5e1b48f967a64987865a98e885989a95385a75b8dad5f90b05b8dad588bac5084a64d81a33d7094376a8e497a9b4a7b9c5081a15c8dac6a98b56998b56e97b1421e0c845633bc8a66cb977bb98568c28f6dedc1a1e0b59bcc9b82deb39beac4a8edc3a1e0b28e96765ee2b9a1c8a497618fad5e91b16798b66898b75589aa5589aa5285a64b7fa15283a4487b9e4e81a14f81a15789a85a8aaa6897b478a5c174a2be573220ab7954e1af8cdfad8ca86f4ed2a183eec4aaf2d0b9eac2aae9bca5f5d3bfeec6a8d7a983af886cd7967db9a8a36596b5699ab96f9ebc6597b55183a55387a85487a74d80a25081a44e81a44e80a15587a85b8eac6193b06596b36f9fbc6fa0be62483ba77754e6b495dda98a905a3cdbac93e3b59ee5b59de8baa1f0c8b4f7dccbedc6a8d2a37fcc9f7ee4b19991a1ae6d9dba6c9ebc6798b66395b4578aab5184a55485a75588a95489a94f81a35a8bab6093b26799b66698b66799b76a9ab876a5c17689938b5e40d29f80b880616c3a24996955c99d89dcaa97d9a58de5b8a2eecab2e7bf9cd3a47ee1b496cab6ae729fbb72a1bd6a9bb86898b76595b4578aaa598cad5e8faf6192b15487a8487c9e6091af6496b36194b25d90ae6a9ab779a7c17eacc581a9be6b4327b17d5b9d684bae7d61c79f86d4aa94e4bda9e0b89fd09f80e8bfa1eac1a1d5a580a08d828ca6b878a5c177a5bf73a2be72a1bd6698b65f92b16496b46798b66a9ab86091b04f82a46896b26c9ab76495b26395b281acc587b1c981aec681abc17f583da1704f623c27834736af6054c98074cc8f82b0856ed3a889ebc5a6ecc3a5d3a380728b9b79a6c179a5c17aa7c17aa8c279a7c26b9ab86999b86a99b76192b26193b26395b35d90b06695b26f9db87aa7c075a3be8ab3cb8db5cc84b1c883adc57863539a6544a46f4f8a4d3ac67a6de1a095e1ac9ee3b99fe0b390efc6a8eabe9fc5997a7fa7bf7eaac480acc580acc481adc67aa7c272a0be6f9dbc6897b55f90af5e8faf5d8ead5f91b15d8eac6596b27ba8c27aa9c183afc68ab3c986b2ca88b4cb7f98a4693e23925d3ea97256b7826cd7a892edc7abeec6a7e2b58fe7b998cfa483b88e769dbcd282adc482adc479a6c078a5c073a1be76a4bf72a1bb6b9bb76795b36392b16594b26395b36a9ab66b9bb678a5be84afc782aec67eabc383aec687b2c987b2c97e96a277563fb27d5dc7967be3baa2efc9b0eac0a2d7aa87c4987cc79f86d5c9c3c0d6e888b1c787b1c87fabc374a1bc75a2be77a5be79a6bf75a2be6e9cb86a98b56f9cb76d9bb779a5c077a4bf7ca8c184aec586b1c884b0c78cb5cc8fb6cc89b3ca8cb5cc7e95a0684a329d765dc19b80cda88ebe977ea97e67d8ac8de0cabdddedf8cfe1f394b9cf89b2c986afc77da9c27ba7c17ba8bf7ca8c078a5c074a0bb729eb876a2bb74a1bb7ca6be7faac382adc486afc68db5cc8cb5cb93b9ce90b6cc91b7cd95bad09bc0d3605a5261432e805e499e7964bf9579d7ab8cddd1cadfeef8daebf6d7e9f7b7cfe28db4cb87b0c885aec685afc683aec57ea9c07ba7c078a4bd77a1ba7ba5be7ba5be7fa8bf82abc284aec586afc48eb5ca93b9cf95bacf90b6cc95bacf9cbfd3a1c4d6645c549f745acda388d0a487cfab96d3dae4ddedfaddedf8dfeef8ddedf7d4e4f3c0d4e58fb4cb8cb2c98bb1c88ab1c784adc381a9c17ea5bf82a9c27fa8c080a9c183abc285acc287aec486adc290b4c896b9ce96bacd97bccf9dc0d3a4c4d599adb55d554c6f4934b98d75bcafacc8d6e9cfe3f7d7e9f8deeef9e1f0f8bfcfdfd9e7f6d2e1f0c0d3e495b6cb8cb2c789aec38bb1c686acc288adc488aec47fa8bf7ea7bf86abc18bafc38cb1c590b3c695b7ca9bbed09dc0d2a0c2d399afba817f7b7265557b7b7c6b5850a29ea4bdd4ecc5dcf3cee3f7d7e8f8dff0f8c7d6e6d2dfeedeecf7c5d2e4d8e5f2c7d8e899b8cb92b3c790b2c58badc28aaec387abc184aac082a9be8baec18db0c293b5c799b8ca9dbdcda3c2d3a5c3d38b9394726b627567577b6c5a4d53589199a4c0d3e9c1daf1c0daf1c6ddf4d9ecf9c8d8e8cad7e6ddeaf6cddae9b9c3d4d0dfecd4e3f1c6d8e7a5bfd092b2c38dafc088abbd88aabe8baec287a9be91b1c293b2c19ebbcba1becea6c2d1abc7d796a1a5827b7771675e78685961584c161c216a7889cee2f5c1dbf2c4ddf4cce2f6ccddefbac7d9deebf5cbd6e7b5bdccc6d0dfccdaead0dfeed3e3f2cadaeaa2bccb90afbf8dacbd8eafc18eaec189a9bb96b3c199b6c4a4bfcda8c4d2a9c4d1a4b9c38a8b8e88888d746c646f645a38342d364760223046a1b0bdc6ddf5c5dcf3c1d3e8becce0d9e5f3c9d8e9c1cbddb0b3c0d1dae5c3cfe0cedcead6e5f2d3e1f1cddbeb9eb7c791aebe92afbf94afbf91adbda0b8c3a2bbc6a9c1cdadc4d1aec4d07c7d7b9ba3ae87888f736c6671635633383e3a4d6b46596f65728097a6b5b6c9dfb5c2d9c4d1e3dae7f6c5d3e7b0b8c9b9bdc9cbd3e0cad3e0d3e0ecdae8f2ddebf6d4e4f2c0d1e196b0bd98b1be97b0be96afbdabc0c8aabfc8aec2ccb4c7d0a9b7bf767475a3afc08182857c71666f625335465b35496a88a2bfa4b5ccb6c6d9acb9ceb6c4d8ccd9ead0def0b5bed0a4a6b0bec4d2c1c7d3d8e2ecd9e5efe0edf4e2eff6e3f1f8d7e6f3b6c8d59db1bc9eb2bd9db2bdaec1c8aec1c8b4c6cdbacbd29ba5a8939ca89ba6b57e7a77796d6146403836496441587a8da3bdafbbccaebbcfb8c4d6b5c2d5cedbecc1cfe2aab0c190919cb7b9c3cdd7e3d9e6f1dbe7f0e1ecf5e4f1f8e5f3f9ddecf6d5e2f0aebec8a4b5bda3b5bcb4c3c8b5c5cab7c6c9becdd1939a9ba9b6cb9095a17f7973706558232421364a67526a8d92a0b2bcc7d8b8c4d4bdc9dac0cddcc5d2e3afb7c8a7b0c3898689cdd8e5bfcee1c2cee0dce7f1e6f0f8e7f3fae5f2fae4f2f9d9e8f4c8d6e1a7b6bcaab7bdbac6c9bbc7c8bcc8cac0ccd09aa2a5a4b3c686888d7f7d7e685d500910122f4360576f91a7b6c9aab5c3c4d1e2b3bfcfc5d2e0b2becfbbc8dd8c8e9bbdc3cdbecfe4afbdd2ccd6e3dee9f4e7f1f8e9f2fae8f2f9e4f1f8e0eef8dce9f5b3bfc5afbabdbcc5c5bec6c7c0c9cac2cccca3abb19aa7b78080857d7b7e4f483d081216263a53556b8996a1b2b8c4d4b5c2d3b2beccb3becdb6c3d7adbbd1999ba6d4e5f4adc0d6a6b0c0d7e3efcddae9e5eef7e8f1f8e8f1f9e3eff8e0eef9deebf6cdd8e2b3babbc4c8c5c4c8c5c6cac8c8cdcaa2a8ac878c947f828b7977763331290c161f1e2f465669839da6b3c0cee0a8b3c2acb6c4b2bed0bccbe2878e9dbac3cdc6daed96a5bac3cedbd1dfefc0cee0e5eef6e7f0f8e7f1f9e1eef7dfedf7dbeaf8d7e3f0babebec8c9c4c7c9c3c8cac5caccc6999b9e7b7e877c7f89756f6a1f201c0e18231c2c405f6f86b2becfb2becea5afbcacb6c6c0cde2afbdd37e7c82d0deecacc3dd9ca8bcd4e0efbdccdfbecbdce4edf7e4eef7e6f0f8dfecf7deebf7d0e0f3d2e2f2c2c5c4cacbc4cbcbc4cdcec6cfd0c79494937c82907d7d836b645e0f15120e1822202e4266707fb4c1d3a3afbda4afbfb1bdd0c1d0e69da7b9999dabcde1f48ba4c6b2c0d2ccdbeda3b0c4c8d3e1e3ecf5e3edf7e3edf7deebf6deebf7d1e1f4c3d5ecc5c9c8cfcec5cfcfc5d1d0c6d2d0c6949490787c8779797d564f46060d0d0d1720202d3e888f9aa7b4c49da8b7a4b1c3b0bed4becce29098a8b8c6d8b4cce8758aa9c6d6e9b6c6dd8b96aad0dbe8e1ebf4e2ecf6e2ecf7dae8f4dce9f6d4e3f4c8daefc8cdcfd1cec4d2cfc4d3d1c5d4d1c69796926e6f73717276343129050c0e0c141e2e39478c949e96a3b09ca9baa4b3c8aab9d0b5c4db9099acc6d8ea8da7c792a2b9c6d7eb9fafc9929caddee9f5e0ecf7e2ecf6e2ecf7d9e7f4d9e7f6d3e2f4d2e2f5cacecfd4cfc3d3cfc3d4d0c4d5d2c57c7a7467696f676567171913050e0f0b151b3e444d8e96a394a0af9caac0a3b3ca9cacc49ca8bea1aec5cedff1738ba9a9bad1b4c7e18594aeafbbcdd8e6f5d7e4f3dfebf6ddeaf6d8e6f4d8e6f5d2e1f3d0e0f3ccccc8d7d0c2d7d1c2d7d2c4d5d0c156524c54585e5b5957030804050e100b141b595e67838d9b919eae9babc1a4b4cb93a3bb92a1b7b3c4dac9dbf07489a6b3c5dd98adcb6d798ec4d4e7ccdcefd4e2f1dde9f5dae7f4d4e3f3d4e2f4cfdff2ccdbeccfc9bfd8d1c0d8d1c0d8d2c2afa6984a46403f444943413c020704050d100c151c616976737c8b8a96a997a5bca4b4cb8f9eb598a7c0bdcee6c1d4ed778ca8b2c7e06d7e9b8994a8c5d6ecc3d4e9d3e1f0dae8f5dbe6f2dae6f2d7e3f2d3dff0d0d6ddd9d0beddd2bedcd3bfcfc8b54b4a443b3a364c4840302e26000a08010a0c17232e505b686069747480918c9db291a3b99cafc7b8cce3bfd3ecbbd0ea677e9a68809f76859bb8cae1abbed6bccde1d4e2f2d8e6f6d7e5f3d6e4f3d3e3f3ceddeecfcfcadad0ba";
+function renderAuthorPortrait(){
+  const cv = $("authorCanvas"); if(!cv) return;
+  const m = SAMPLE_STR.match(/^v1\.(\d+)\.(\d+)\.(\d+)\|(\d+)x(\d+)\|([^|]*)\|([^|]+)$/);
+  if(!m) return;
+  const cols=+m[4], rows=+m[5], palSize=+m[3];
+  let colors=[];
+  if(palSize===0){
+    const seg=m[7];
+    for(let i=0;i+6<=seg.length;i+=6) colors.push(seg.substr(i,6));
+  }
+  const ctx=cv.getContext("2d");
+  const total=cols*rows;
+  const bg = colors.length ? colors[colors.length-1] : "000000";
+  for(let i=0;i<total;i++){
+    const x=i%cols, y=Math.floor(i/cols);
+    ctx.fillStyle = "#" + (i<colors.length ? colors[i] : bg);
+    ctx.fillRect(x,y,1,1);
+  }
+}
+renderAuthorPortrait();
+applyLang();
+</script>
+</body>
+</html>
