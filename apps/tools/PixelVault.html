@@ -25,7 +25,8 @@
     Example: v1.0.0.256|28x42|000000,010101,...|9,9,a,1f,...
 
   ---- License ----
-  Released into the public domain (Unlicense). No rights reserved.
+  MIT License — Copyright (c) 2026 Shudong YANG
+  See https://opensource.org/license/mit ; a LICENSE file should accompany this project.
 -->
 <html lang="zh-CN">
 <head>
@@ -48,6 +49,13 @@
   h1{margin:0;font-size:24px;letter-spacing:.5px}
   h1 span{color:var(--acc)}
   .sub{color:var(--dim);font-size:13px;margin-top:6px}
+  .tagline{margin:14px 0 0;padding:12px 16px;background:linear-gradient(90deg,#10261f,#121826);
+           border:1px solid #1c4437;border-left:3px solid var(--acc);border-radius:10px;
+           font-size:14px;line-height:1.7;color:#cfe9df}
+  .tagline .en{display:block;font-style:italic;color:#eaf6f1}
+  .tagline .zh{display:block;font-size:12.5px;color:var(--dim);margin-top:4px}
+  footer .mit a{color:#7dd3fc;text-decoration:none}
+  footer .mit a:hover{text-decoration:underline}
   .langbtn{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:8px;
            padding:8px 14px;font-size:13px;cursor:pointer;white-space:nowrap}
   .langbtn:hover{border-color:var(--acc);color:var(--acc)}
@@ -108,6 +116,10 @@
     <div>
       <h1 data-i18n="h1">PixelVault · <span>职业照像素护盾</span></h1>
       <div class="sub" data-i18n="subtitle">把人像压成纯色方块网格 → 序列化为一串数字 → 由数字串实时还原。全程本地运算。</div>
+      <div class="tagline">
+        <span class="en" data-i18n="promo_en">A privacy-first tool: protect your digital identity — your portrait is just a number. Pixelate it, encode it into a numeric string, and render it instantly from that string, locally and AI-resistant.</span>
+        <span class="zh" data-i18n="promo_zh">隐私优先：保护你的数字身份——你的肖像只是一串数字。像素化、编码为数字串，再由此串即时还原；全程本地运算，难以被 AI 读取。</span>
+      </div>
     </div>
     <div class="hd-right">
       <div class="author">
@@ -221,7 +233,7 @@
 
   <footer>
     <div data-i18n="foot1">PixelVault · 单文件、零依赖、可离线运行 · 数字串格式详见文件头部注释</div>
-    <div data-i18n="foot2">Released into the public domain (Unlicense)</div>
+    <div class="mit" data-i18n="foot2">Licensed under the MIT License · Copyright © 2026 Shudong YANG · <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">opensource.org/license/mit</a></div>
   </footer>
 </div>
 
@@ -232,6 +244,8 @@ const I18N = {
     page_title:"PixelVault · 职业照像素护盾",
     h1:"PixelVault · <span>职业照像素护盾</span>",
     subtitle:"把人像压成纯色方块网格 → 序列化为一串数字 → 由数字串实时还原。全程本地运算。",
+    promo_en:"A privacy-first tool: protect your digital identity — your portrait is just a number. Pixelate it, encode it into a numeric string, and render it instantly from that string, locally and AI-resistant.",
+    promo_zh:"隐私优先：保护你的数字身份——你的肖像只是一串数字。像素化、编码为数字串，再由此串即时还原；全程本地运算，难以被 AI 读取。",
     author_sub:"娱乐计算 · 大连交通大学",
     encode_title:"① 输入与像素化",
     drop_main:"点击选择，或把人像照片拖到这里",
@@ -255,7 +269,7 @@ const I18N = {
     n4:"数字串格式：",
     n5:"关闭页面即丢失原图缓存，本工具不写入本地存储，不发起任何网络请求。",
     foot1:"单文件、零依赖、可离线运行 · 数字串格式详见文件头部注释",
-    foot2:" Released into the public domain (Unlicense)",
+    foot2:" 在 MIT 协议下发布 · 版权所有 © 2026 Shudong YANG · <a href='https://opensource.org/license/mit' target='_blank' rel='noopener'>opensource.org/license/mit</a>",
     toasts:{noimg:"请先载入一张图片", encoded:"已生成数字串", copied:"已复制到剪贴板",
       downloaded:"已下载", png:"已导出像素图 PNG", badfmt:"格式不正确：应为 v1.mask.dither.palSize|colsxrows|palette|indices",
       badgrid:"格数与索引数量不符", badpal:"调色板数量与 palSize 不符", oob:"索引越界",
@@ -265,6 +279,8 @@ const I18N = {
     page_title:"PixelVault · Portrait Pixel Shield",
     h1:"PixelVault · <span>Portrait Pixel Shield</span>",
     subtitle:"Collapse a portrait into a grid of flat-color blocks → serialize it into a string of numbers → reconstruct it in real time. 100% local.",
+    promo_en:"A privacy-first tool: protect your digital identity — your portrait is just a number. Pixelate it, encode it into a numeric string, and render it instantly from that string, locally and AI-resistant.",
+    promo_zh:"隐私优先：保护你的数字身份——你的肖像只是一串数字。像素化、编码为数字串，再由此串即时还原；全程本地运算，难以被 AI 读取。",
     author_sub:"Entertainment Computing · Dalian Jiaotong University",
     encode_title:"① Input & Pixelate",
     drop_main:"Click to choose, or drop a portrait here",
@@ -288,7 +304,7 @@ const I18N = {
     n4:"String format: ",
     n5:"Closing the page discards the cached original. Nothing is written to local storage and no network request is made.",
     foot1:"Single file, zero dependencies, works offline · full format spec is in the file header comment",
-    foot2:" Released into the public domain (Unlicense)",
+    foot2:" Licensed under the MIT License · Copyright © 2026 Shudong YANG · <a href='https://opensource.org/license/mit' target='_blank' rel='noopener'>opensource.org/license/mit</a>",
     toasts:{noimg:"Please load an image first", encoded:"Number string generated", copied:"Copied to clipboard",
       downloaded:"Downloaded", png:"Pixel PNG exported", badfmt:"Invalid format: expected v1.mask.dither.palSize|colsxrows|palette|indices",
       badgrid:"Grid size does not match index count", badpal:"Palette length does not match palSize", oob:"Index out of range",
@@ -310,6 +326,9 @@ function applyLang(){
     if(k){ el.placeholder = d[k] || ""; }
   });
   $("langBtn").innerHTML = LANG === "zh" ? 'EN <b>中</b>' : '<b>EN</b> 中';
+  const pe=document.querySelector(".tagline .en"), pz=document.querySelector(".tagline .zh");
+  if(pe) pe.style.display = LANG==="en" ? "block" : "none";
+  if(pz) pz.style.display = LANG==="zh" ? "block" : "none";
   $("modeBtn").textContent = state.brush ? d.btn_exit_brush : d.btn_brush;
   $("cellTip").textContent = state.brush ? d.tip_brush : "";
   buildFormatNote();
