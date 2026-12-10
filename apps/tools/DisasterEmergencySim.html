@@ -117,42 +117,12 @@
   <div class="sub">大连 · 扩大范围　<b>公开 DEM 地形</b> ｜ <b>建筑为虚拟程序化生成</b></div>
 
   <div class="scenetabs" id="scenetabs">
-    <button data-scene="nuclear" class="on">爆炸</button>
-    <button data-scene="tsunami">海 啸</button>
+    <button data-scene="tsunami" class="on">海 啸</button>
     <button data-scene="typhoon">台 风</button>
   </div>
 
-  <div id="pane-nuclear" class="pane on">
-    <div class="field">
-      <div class="lab"><span>爆炸当量</span><b id="ktVal">20 kt</b></div>
-      <input type="range" id="kt" min="0" max="1000" value="497">
-      <div class="btns">
-        <button data-kt="0.1">0.1kt</button>
-        <button data-kt="1">1kt</button>
-        <button data-kt="20">20kt</button>
-        <button data-kt="150">150kt</button>
-        <button data-kt="1500">1.5Mt</button>
-      </div>
-    </div>
-    <div class="field">
-      <div class="lab"><span>引爆高度 HOB</span><b id="hobVal">600 m</b></div>
-      <input type="range" id="hob" min="0" max="3000" value="600">
-      <div class="btns">
-        <button id="bAir" class="on">空爆</button>
-        <button id="bSurf">地面爆</button>
-        <button id="bOpt">最优爆高</button>
-      </div>
-    </div>
-    <div class="field">
-      <div class="lab"><span>大气透过率</span><b id="visVal">0.75</b><span>晴/霾影响热辐射</span></div>
-      <input type="range" id="vis" min="30" max="95" value="75">
-    </div>
-    <div class="mini" style="border-top:1px solid rgba(120,170,210,.1);padding-top:8px">
-      <b>模型：</b>超压–比距离幂律拟合（Glasstone 曲线），地形通视遮蔽衰减，材料破坏阈值按 FEMA/WHE 分级。工程近似。
-    </div>
-  </div>
 
-  <div id="pane-tsunami" class="pane">
+    <div id="pane-tsunami" class="pane on">
     <div class="field">
       <div class="lab"><span>震源（海啸源）</span><b id="tsuSrcVal">东南近海</b></div>
       <button class="pickbtn" id="pickTsu">在地图上点击设置震源</button>
@@ -252,7 +222,7 @@
   </div>
 </div>
 
-<div id="hint">左键拖拽旋转 · 滚轮缩放 · <b>点击地面</b> 可移动爆心/震源/设登陆点</div>
+<div id="hint">左键拖拽旋转 · 滚轮缩放 · <b>点击地面</b> 可移动震源/设登陆点</div>
 
 <div id="boot"><div class="t">正 在 构 建 城 市</div><div class="p"><i></i></div></div>
 
@@ -4497,8 +4467,8 @@ void main() {
 <script>
 "use strict";
 /* ==================================================================
-   城市爆炸效应模拟器
-   公开地形 DEM (257×257, ~7.6km) + 程序化虚拟建筑 + 爆炸物理
+   城市灾害效应模拟器（海啸 / 台风）
+   公开地形 DEM (257×257, ~7.6km) + 程序化虚拟建筑 + 灾害物理
    ================================================================== */
 
 const CFG = {
@@ -4517,7 +4487,6 @@ const CFG = {
 const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
 const lerp=(a,b,t)=>a+(b-a)*t;
 const easeOut=t=>1-Math.pow(1-t,3);
-const fmtM=v=>v>=1000?(v/1000).toFixed(v>=10000?1:2)+" km":Math.round(v)+" m";
 
 function bilinear(grid,N,x,z,half){
   const fx=clamp((x+half)/(2*half),0,0.999999)*(N-1);
@@ -4543,85 +4512,14 @@ function footprintOnLand(cx,cz,hw,hd,rot){
   return land>=3;
 }
 
-/* ------------------------- 物理模型 ------------------------- */
-// 比距离 Z = r / Y^(1/3)，超压 P(psi) = 20·(Z/324)^-1.73  (Glasstone 曲线拟合)
-const Y13=Y=>Math.cbrt(Y);
-const PofZ=Z=>20*Math.pow(Z/324,-1.73);
-const ZofP=P=>324*Math.pow(P/20,-1/1.73);
-
-function optimalHOB(Y){ return clamp(180*Math.pow(Y,0.4),80,4000); }
-
-function buildModel(Y, hob, vis){
-  const surface = hob < 15;
-  const hop = optimalHOB(Y);
-  // 爆高修正：地面爆比空爆同超压半径缩小约 18%，随 HOB 逼近最优值恢复
-  const kHob = surface ? 0.82 : (0.82+0.18*clamp(hob/hop,0,1));
-  const y13 = Y13(Y);
-  const radiusP = P => ZofP(P)*y13*kHob;
-  const R = {p20:radiusP(20), p5:radiusP(5), p2:radiusP(2), p1:radiusP(1), p0_5:radiusP(0.5)};
-
-  // 火球
-  R.fire = 145*Math.pow(Y,0.4)*(surface?0.92:1);
-  // 热辐射：35% 能量为光辐射，灰体半球扩散，大气透过率 vis
-  const Eth = 0.35*Y*4.184e12*(surface?0.5:1)*vis;
-  const rTh = Q => Math.sqrt(Eth/(2*Math.PI*Q*4.184e4));
-  R.th3 = rTh(10);   // 三度烧伤 (10 cal/cm²)
-  R.th2 = rTh(5);
-  R.th1 = rTh(2.5);
-  if(hob>50){ // 空爆时把斜距换算为地面距离
-    const g=r=>r>hob?Math.sqrt(r*r-hob*hob):0;
-    R.th3=g(R.th3); R.th2=g(R.th2); R.th1=g(R.th1);
-  }
-  // 早期辐射 500 rem
-  R.rad = 280*Math.pow(Y,0.4)*(surface?1.15:1);
-  // 弹坑(地面爆)
-  R.crater = surface ? 55*Math.pow(Y,0.3) : 0;
-  R.cavity = surface ? 18*Math.pow(Y,0.3) : 0;
-
-  // 冲击波到达时间表
-  const maxR = Math.max(R.p1*1.6, 500);
-  const STEPS=220, tArr=new Float32Array(STEPS+1);
-  let acc=0;
-  for(let i=1;i<=STEPS;i++){
-    const r=maxR*i/STEPS, rm=maxR*(i-1)/STEPS;
-    const P=Math.max(PofZ(Math.max(r/kHob,1)/y13),0.05)*6.895; // psi->kPa
-    const M=Math.sqrt(1+6*P/(7*101.325));
-    acc += (r-rm)/(340*M);
-    tArr[i]=acc;
-  }
-  const arrive=r=>{
-    const u=clamp(r/maxR,0,1)*STEPS;
-    const i=Math.floor(u), f=u-i;
-    return lerp(tArr[i],tArr[Math.min(STEPS,i+1)],f);
-  };
-  const overpressure=r=>PofZ(Math.max(r/kHob,1)/y13);
-  return {Y,hob,surface,kHob,y13,R,arrive,overpressure,radiusP,thermal:r=>{
-    // 地面某点接收到的热辐射 (cal/cm²)
-    let s=Math.sqrt(r*r+hob*hob);
-    if(s<hob*0.9) return 999;
-    return Eth/(2*Math.PI*s*s)/4.184e4;
-  }};
-}
-
 /* ==================================================================
-   多场景引擎：爆炸 / 海啸 / 台风
+   多场景引擎：海啸 / 台风
    每个场景实现 start / update(dt,t) / reset / onPick(x,z) / 可选 preview
    ================================================================== */
-let activeScene="nuclear";
+let activeScene="tsunami";
 const SCENES={};
 
-/* 通用毁伤等级 -> 建筑缩放目标 */
-function dmgTarget(d){ return d>=4?0.14:d===3?0.52:d===2?0.86:d===1?0.98:1; }
 
-/* ---------- 场景一：爆炸 ---------- */
-SCENES.nuclear={
-  label:"爆炸", startLabel:"起 爆", radiiTitle:"效 应 半 径",
-  affLabel:"受影响建筑", colLabel:"其中倒塌",
-  start(){ detonate(); },
-  reset(){ clearEffects(); },
-  onPick(x,z){ setGZ(x,z); },
-  preview(){ updateStatsPreview(); }
-};
 
 /* ---------- 海啸可视化：贴合地形的水面 shader ---------- */
 let tsuMesh=null, tsuU={};
@@ -4692,7 +4590,7 @@ SCENES.tsunami={
   affLabel:"受淹建筑", colLabel:"其中倒塌",
   start(){
     tsuParams(); buildTsunamiMesh();
-    model=null; running=true;tSim=0;speed=1;shook=false;shakeAmp=0;
+    running=true;tSim=0;speed=1;
     document.getElementById("fire").disabled=true;setSpeed(1);
     tsuU.uOrigin.value.set(tsu.origin.x,tsu.origin.z);
     tsuU.uH0.value=tsu.h;tsuU.uDecay.value=tsu.decay;tsuU.uR.value=0;
@@ -4889,7 +4787,7 @@ SCENES.typhoon={
   affLabel:"受影响建筑", colLabel:"其中倒塌",
   start(){
     tyParams(); parseTyPath(); buildTyCloud(); buildTyPathLine();
-    model=null;running=true;tSim=0;speed=1;shook=false;shakeAmp=0;
+    running=true;tSim=0;speed=1;
     document.getElementById("fire").disabled=true;setSpeed(1);
     tyCloud.visible=true;tyPathLine.visible=true;
     const h=document.getElementById("hint");if(h)h.style.opacity=0;
@@ -4987,9 +4885,8 @@ let grid,N,HALF,DEM_HALF,CITY_HALF;
 // DEM_HALF 来自 D.meta.demHalf（地形范围），CITY_HALF 来自 D.meta.half（建筑数据范围）；
 // 建筑始终使用原生米制坐标与尺寸，不做任何统一倍率缩放。
 let buildings=[],bState=[],dummy=new THREE.Object3D();
-let model=null, running=false, tSim=0, speed=1, lastTime=0;
+let running=false, tSim=0, speed=1, lastTime=0;
 let gz={x:0,z:0};
-let cloudPts=null, coreMesh=null, ringMesh=null, dustPts=null, firePts=null, lightFlash=null;
 let camTarget=new THREE.Vector3(0,300,0), camDist=18000, camTheta=0.38, camPhi=0.60;
 let selMarker=null, shadows=[];
 let rotConvention=1; // 1=场景跟随鼠标(默认) -1=相机跟随鼠标，可在界面切换
@@ -5230,34 +5127,10 @@ function startActive(){
   if(running)return;
   const sc=SCENES[activeScene];
   if(!sc)return;
-  if(activeScene!=="nuclear"&&selMarker)selMarker.visible=true;
+  if(selMarker)selMarker.visible=true;
   sc.start();
 }
 
-/* ------------------------- 起爆 ------------------------- */
-function detonate(){
-  if(running)return;
-  activeScene="nuclear";
-  const Y=currentY(), hob=+document.getElementById("hob").value, vis=+document.getElementById("vis").value/100;
-  model=buildModel(Y,hob,vis);
-  running=true;tSim=0;speed=1;shook=false;shakeAmp=0;
-  document.getElementById("fire").disabled=true;
-  setSpeed(1);
-
-  const gzY=terrainHeight(gz.x,gz.z);
-  const burstY=gzY+hob;
-
-  buildEffects(gz.x,gzY,gz.z,burstY);
-  computeDamage(gzY);
-  scorchGround(gzY);
-  if(model.surface)makeCrater(gzY);
-
-  // 闪光
-  flashScreen();
-  camTween({dist:Math.max(camDist,cloudH*2.4),ty:cloudH*0.55,phi:Math.min(camPhi,0.72)});
-  const h=document.getElementById("hint");
-  if(h)h.style.opacity=0;
-}
 
 let camTw=null;
 function camTween(o){
@@ -5266,485 +5139,10 @@ function camTween(o){
          t1:o.ty===undefined?camTarget.y:o.ty,t:0};
 }
 
-function flashScreen(){
-  const f=document.getElementById("flash");
-  f.style.transition="none";f.style.opacity="0.96";
-  requestAnimationFrame(()=>{
-    f.style.transition="opacity 2.4s cubic-bezier(.2,.7,.3,1)";
-    f.style.opacity="0";
-  });
-}
 
-/* ------- 火球 / 蘑菇云 / 冲击波 ------- */
-let cloudU={}, cloudH=6000;
-function buildEffects(gx,gy,gzz,by){
-  clearEffects();
-  const R=model.R;
-  const H=clamp(3200*Math.pow(model.Y,0.28),1900,18000);   // 云顶
-  const Rcap=Math.max(R.fire*2.8,H*0.40);                  // 云帽半径
-  cloudH=H;
-  cloudU={uTime:{value:0},uRf:{value:R.fire},uH:{value:H},uRcap:{value:Rcap},
-          uScale:{value:innerHeight*0.9},uOpacity:{value:1},uCT:{value:34.0}};
 
-  const smokeTex=makeSmokeTexture();
 
-  /* ---------- 烟云（云帽 + 云柱） ---------- */
-  const NC=15000;
-  const pos=new Float32Array(NC*3), aa=new Float32Array(NC*4), sz=new Float32Array(NC), al=new Float32Array(NC);
-  const rnd=seeded(77);
-  for(let i=0;i<NC;i++){
-    aa[i*4]=rnd()<0.24?1:0;
-    aa[i*4+1]=rnd();aa[i*4+2]=rnd();aa[i*4+3]=rnd();
-    sz[i]=230+rnd()*430;
-    al[i]=0.30+rnd()*0.45;
-  }
-  const cg=new THREE.BufferGeometry();
-  cg.setAttribute("position",new THREE.BufferAttribute(pos,3));
-  cg.setAttribute("aA",new THREE.BufferAttribute(aa,4));
-  cg.setAttribute("aSize",new THREE.BufferAttribute(sz,1));
-  cg.setAttribute("aAlpha",new THREE.BufferAttribute(al,1));
-  cg.boundingSphere=new THREE.Sphere(new THREE.Vector3(gx,by+H*0.5,gzz),40000);
 
-  const cloudMat=new THREE.ShaderMaterial({
-    uniforms:Object.assign({uTex:{value:smokeTex}},cloudU),
-    transparent:true,depthWrite:false,blending:THREE.NormalBlending,
-    vertexShader:`
-      attribute vec4 aA; attribute float aSize; attribute float aAlpha;
-      uniform float uTime,uRf,uH,uRcap,uScale,uCT;
-      varying float vA; varying float vHot; varying float vSeed; varying float vFog;
-      void main(){
-        float t=uTime;
-        float ct=clamp(t/uCT,0.0,1.0);
-        vec3 p;
-        vSeed=aA.y;
-        if(aA.x<0.5){
-          // 云帽：由火球膨胀 -> 环形滚动
-          float rise=pow(ct,0.62);
-          float rad=mix(uRf*0.50,uRcap,pow(ct,0.45));
-          float ang=aA.y*6.2831853+t*0.055*(0.3+aA.z);
-          float ring=rad*(0.38+0.55*aA.z)*(0.80+0.30*fract(aA.y*7.31));
-          float tube=0.52*rad*(0.45+0.65*aA.w);
-          float ta=aA.w*6.2831853+t*0.35;
-          float cy=mix(uRf*0.5,uH*0.90,rise);
-          p=vec3(cos(ang)*ring+cos(ta)*tube, cy+sin(ta)*tube*0.72, sin(ang)*ring+sin(ta)*tube);
-          p.y-=0.30*tube*(1.0-aA.z);
-          p+=vec3(fract(aA.y*13.7)-0.5, fract(aA.z*9.1)-0.5, fract(aA.w*11.3)-0.5)*tube*0.55;
-          vec3 core=(vec3(aA.y,aA.z,aA.w)-0.5)*uRf*1.7;
-          core.y=abs(core.y)*0.85;
-          p=mix(core,p,smoothstep(0.0,0.07,ct));
-        }else{
-          // 云柱
-          float hh=pow(ct,0.5)*uH*0.88;
-          float y=aA.y*hh;
-          float angS=aA.z*6.2831853+t*0.22+y*0.0026;
-          float rr=(mix(uRf*0.30,uRcap*0.20,aA.w)*(0.55+0.95*aA.y)+y*0.11)
-                   *(0.85+0.3*fract(aA.z*17.3));
-          p=vec3(cos(angS)*rr,y+uRf*0.3,sin(angS)*rr);
-          p=mix(p,vec3((aA.y-.5)*uRf,(aA.z-.5)*uRf,(aA.w-.5)*uRf),1.0-smoothstep(0.0,0.06,ct));
-        }
-        vHot=exp(-t*0.42);
-        vec4 mv=modelViewMatrix*vec4(p,1.0);
-        vFog=clamp(-mv.z/45000.0,0.0,0.85);
-        gl_PointSize=aSize*uScale/max(-mv.z,1.0)*(0.55+0.75*min(ct*4.0,1.0));
-        gl_Position=projectionMatrix*mv;
-        vA=aAlpha*smoothstep(0.020,0.075,ct);
-      }`,
-    fragmentShader:`
-      uniform sampler2D uTex; uniform float uOpacity;
-      varying float vA; varying float vHot; varying float vSeed; varying float vFog;
-      void main(){
-        vec4 tx=texture2D(uTex,gl_PointCoord);
-        if(tx.a<0.02) discard;
-        vec3 cold=mix(vec3(0.115,0.108,0.10),vec3(0.44,0.41,0.37),vSeed);
-        vec3 hot=mix(vec3(2.0,0.72,0.16),vec3(2.9,1.75,0.85),vSeed);
-        vec3 c=mix(cold,hot,clamp(vHot*1.7,0.0,1.0));
-        c=mix(c,vec3(0.63,0.71,0.79),vFog*0.75);
-        gl_FragColor=vec4(c,tx.a*vA*uOpacity*(1.0-vFog*0.35));
-      }`
-  });
-  cloudPts=new THREE.Points(cg,cloudMat);
-  cloudPts.frustumCulled=false;
-  scene.add(cloudPts);
-
-  /* ---------- 火球核心 ---------- */
-  const coreGeo=new THREE.SphereGeometry(1,56,36);
-  const coreMat=new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-    uniforms:{uTime:{value:0},uHeat:{value:1}},
-    vertexShader:`varying vec3 vN;varying vec3 vP;
-      void main(){vN=normalize(normalMatrix*normal);vP=position;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`varying vec3 vN;varying vec3 vP;uniform float uTime;uniform float uHeat;
-      void main(){
-        float d=abs(vN.z);
-        float n=0.5+0.5*sin(vP.x*7.0+uTime*4.0)*sin(vP.y*9.0-uTime*3.1)*sin(vP.z*6.0+uTime*3.7);
-        n=pow(clamp(n,0.0,1.0),0.55);
-        vec3 coreC=mix(vec3(3.4,2.9,2.2),vec3(3.6,3.2,2.8),n);
-        vec3 edgeC=mix(vec3(2.1,0.55,0.10),vec3(2.6,1.05,0.28),n);
-        vec3 c=mix(edgeC,coreC,pow(d,1.5));
-        vec3 coolC=mix(vec3(0.70,0.14,0.03),vec3(1.30,0.42,0.10),n);
-        c=mix(coolC,c,clamp(uHeat*1.8,0.0,1.0));
-        float a=(0.25+0.75*pow(d,0.8))*(0.30+0.70*uHeat);
-        gl_FragColor=vec4(c,a);
-      }`
-  });
-  coreMesh=new THREE.Mesh(coreGeo,coreMat);
-  coreMesh.position.set(gx,by,gzz);
-  coreMesh.scale.setScalar(R.fire*0.2);
-  scene.add(coreMesh);
-
-  /* ---------- 光晕精灵 ---------- */
-  const glowTex=makeGlowTexture();
-  const glowMat=new THREE.SpriteMaterial({map:glowTex,color:0xffd9a0,transparent:true,
-    blending:THREE.AdditiveBlending,depthWrite:false,opacity:0.9});
-  coreMesh.userData.glow=new THREE.Sprite(glowMat);
-  coreMesh.userData.glow.scale.setScalar(R.fire*8);
-  coreMesh.userData.glow.position.set(gx,by,gzz);
-  scene.add(coreMesh.userData.glow);
-
-  /* ---------- 冲击波环（贴地） ---------- */
-  const ringGeo=new THREE.RingGeometry(0.965,1.0,180,1);
-  ringGeo.rotateX(-Math.PI/2);
-  const ringMat=new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
-    uniforms:{uA:{value:1}},
-    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`varying vec2 vUv;uniform float uA;
-      void main(){float e=smoothstep(0.0,0.30,vUv.y);
-        gl_FragColor=vec4(vec3(1.1,0.92,0.72),e*uA*0.28);}`
-  });
-  ringMesh=new THREE.Mesh(ringGeo,ringMat);
-  ringMesh.position.set(gx,Math.max(gy,0.8)+2.5,gzz);
-  ringMesh.scale.setScalar(10);
-  scene.add(ringMesh);
-
-  /* ---------- 地面尘环 ---------- */
-  const ND=3000, dp=new Float32Array(ND*3), da=new Float32Array(ND*4);
-  const rnd2=seeded(99);
-  for(let i=0;i<ND;i++){
-    const a=rnd2()*6.2831853, rr=0.86+rnd2()*0.14;
-    dp[i*3]=Math.cos(a)*rr; dp[i*3+1]=0; dp[i*3+2]=Math.sin(a)*rr;
-    da[i*4]=a; da[i*4+1]=rnd2(); da[i*4+2]=rnd2(); da[i*4+3]=0;
-  }
-  const dg=new THREE.BufferGeometry();
-  dg.setAttribute("position",new THREE.BufferAttribute(dp,3));
-  dg.setAttribute("aA",new THREE.BufferAttribute(da,4));
-  dg.boundingSphere=new THREE.Sphere(new THREE.Vector3(gx,gy,gzz),40000);
-  const dustMat=new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:THREE.NormalBlending,
-    uniforms:{uTex:{value:smokeTex},uTime:{value:0},uR:{value:10},uScale:{value:innerHeight*0.9}},
-    vertexShader:`attribute vec4 aA;uniform float uTime,uR,uScale;varying float vA;varying float vS;
-      void main(){
-        float g=clamp(uTime/5.0,0.0,1.0);
-        float ring=mix(uR*0.15,uR,pow(g,0.75));
-        float lift=pow(g,1.5)*uR*0.035*(0.3+aA.z);
-        vec3 p=vec3(cos(aA.x)*ring, lift, sin(aA.x)*ring);
-        vec4 mv=modelViewMatrix*vec4(p,1.0);
-        gl_PointSize=(55.0+aA.y*105.0)*uScale/max(-mv.z,1.0);
-        gl_Position=projectionMatrix*mv;
-        vA=(1.0-clamp(uTime/10.0,0.0,1.0))*0.33;
-        vS=aA.y;
-      }`,
-    fragmentShader:`uniform sampler2D uTex;varying float vA;varying float vS;
-      void main(){vec4 t=texture2D(uTex,gl_PointCoord);if(t.a<0.02)discard;
-        vec3 c=mix(vec3(0.34,0.29,0.24),vec3(0.55,0.48,0.40),vS);
-        gl_FragColor=vec4(c,t.a*vA);}`
-  });
-  dustPts=new THREE.Points(dg,dustMat);
-  dustPts.position.set(gx,gy+1,gzz);
-  dustPts.frustumCulled=false;
-  scene.add(dustPts);
-
-  /* ---------- 火点（带引燃时刻） ---------- */
-  const NF=2600, fp=new Float32Array(NF*3), fa=new Float32Array(NF*3);
-  for(let i=0;i<NF;i++){fp[i*3+1]=-99999;fa[i*3]=Math.random();fa[i*3+1]=Math.random();fa[i*3+2]=1e9;}
-  const fg=new THREE.BufferGeometry();
-  fg.setAttribute("position",new THREE.BufferAttribute(fp,3));
-  fg.setAttribute("aA",new THREE.BufferAttribute(fa,3));
-  fg.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,0,0),40000);
-  const fireMat=new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-    uniforms:{uTime:{value:0},uScale:{value:innerHeight*0.9},uTex:{value:smokeTex}},
-    vertexShader:`attribute vec3 aA;uniform float uTime,uScale;varying float vS;varying float vOn;
-      void main(){
-        float fl=0.70+0.30*sin(uTime*6.0+aA.x*40.0)+0.14*sin(uTime*15.0+aA.y*30.0);
-        vec3 p=position;
-        p.y+=fl*10.0;
-        vec4 mv=modelViewMatrix*vec4(p,1.0);
-        gl_PointSize=(26.0+aA.y*38.0)*fl*uScale/max(-mv.z,1.0);
-        gl_Position=projectionMatrix*mv;
-        vS=fl;
-        vOn=step(aA.z,uTime);
-      }`,
-    fragmentShader:`uniform sampler2D uTex;varying float vS;varying float vOn;
-      void main(){vec4 t=texture2D(uTex,gl_PointCoord);if(t.a<0.02||vOn<0.5)discard;
-        vec3 c=mix(vec3(1.1,0.26,0.04),vec3(1.9,1.10,0.32),vS*0.6);
-        gl_FragColor=vec4(c,t.a*0.45);}`
-  });
-  firePts=new THREE.Points(fg,fireMat);
-  firePts.frustumCulled=false;
-  scene.add(firePts);
-
-  /* ---------- 爆闪 ---------- */
-  lightFlash=new THREE.PointLight(0xffd0a0,0,0,2);
-  lightFlash.position.set(gx,by,gzz);
-  scene.add(lightFlash);
-
-  if(selMarker)selMarker.visible=false;
-}
-
-function makeGlowTexture(){
-  const S=128,cv=document.createElement("canvas");cv.width=cv.height=S;
-  const g=cv.getContext("2d");
-  const grd=g.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2);
-  grd.addColorStop(0,"rgba(255,255,255,1)");
-  grd.addColorStop(0.18,"rgba(255,235,190,0.85)");
-  grd.addColorStop(0.45,"rgba(255,170,90,0.35)");
-  grd.addColorStop(1,"rgba(255,120,40,0)");
-  g.fillStyle=grd;g.fillRect(0,0,S,S);
-  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t;
-}
-
-function clearEffects(){
-  [cloudPts,coreMesh,ringMesh,dustPts,firePts,lightFlash].forEach(o=>{
-    if(!o)return;
-    if(o.userData&&o.userData.glow){scene.remove(o.userData.glow);o.userData.glow.material.dispose();}
-    scene.remove(o);
-    if(o.geometry)o.geometry.dispose();
-    if(o.material){
-      if(o.material.map&&o.material.map!==undefined)o.material.map.dispose();
-      o.material.dispose();
-    }
-  });
-  cloudPts=coreMesh=ringMesh=dustPts=firePts=lightFlash=null;
-  if(selMarker)selMarker.visible=true;
-}
-
-function makeSmokeTexture(){
-  const S=96,cv=document.createElement("canvas");cv.width=cv.height=S;
-  const g=cv.getContext("2d");
-  const grd=g.createRadialGradient(S/2,S/2,1,S/2,S/2,S/2);
-  grd.addColorStop(0,"rgba(255,255,255,0.95)");
-  grd.addColorStop(0.4,"rgba(255,255,255,0.60)");
-  grd.addColorStop(0.75,"rgba(255,255,255,0.20)");
-  grd.addColorStop(1,"rgba(255,255,255,0)");
-  g.fillStyle=grd;g.beginPath();g.arc(S/2,S/2,S/2,0,6.2832);g.fill();
-  g.globalCompositeOperation="destination-out";
-  for(let i=0;i<30;i++){
-    const a=Math.random()*6.2832,r=S*0.30+Math.random()*S*0.18;
-    g.beginPath();g.arc(S/2+Math.cos(a)*r,S/2+Math.sin(a)*r,S*(0.06+Math.random()*0.10),0,6.2832);
-    g.fillStyle="rgba(0,0,0,"+(0.25+Math.random()*0.55)+")";g.fill();
-  }
-  const t=new THREE.CanvasTexture(cv);
-  t.colorSpace=THREE.SRGBColorSpace;
-  return t;
-}
-
-/* ------- 建筑毁伤计算 ------- */
-const NF_SLOTS=2600;
-function computeDamage(gzY){
-  const R=model.R;
-  const maxR=model.R.p1*1.5;
-  const st=[];
-  for(let i=0;i<buildings.length;i++)st.push(null);
-
-  let affected=0,collapsed=0,burning=0;
-  const counts={0:0,1:0,2:0,3:0,4:0};
-  const burnIdx=[];
-
-  for(let i=0;i<buildings.length;i++){
-    const b=buildings[i];
-    const s=bState[i];
-    if(!s.onLand)continue;
-    const dx=b.cx-gz.x, dz=b.cz-gz.z;
-    const r=Math.hypot(dx,dz);
-    s.dmg=0;s.ratio=0;s.burn=0;s.collapse=0;
-    if(r>maxR*1.35){
-      s.t0=1e9;
-      continue;
-    }
-    // 地形通视：爆点 -> 建筑顶部
-    let shadow=1;
-    const topY=b.baseY+b.h;
-    if(r>60){
-      const steps=18;
-      let blocked=false;
-      for(let k=1;k<steps;k++){
-        const f=k/steps;
-        const px=gz.x+dx*f, pz=gz.z+dz*f;
-        const lineY=gzY+model.hob+(topY-(gzY+model.hob))*f;
-        const th=terrainHeight(px,pz);
-        if(th>lineY-0.5){blocked=true;break;}
-      }
-      if(blocked)shadow=0.32;
-    }
-    const P=model.overpressure(r)*shadow;          // psi
-    const Q=model.thermal(r)*shadow;               // cal/cm²
-    const m=CFG.MAT[b.mat];
-    const d=P/m.pCol;                              // 毁伤比
-
-    let dmg=0;
-    if(d>=1.7)dmg=4; else if(d>=1.0)dmg=3; else if(d>=0.65)dmg=2; else if(d>=0.35)dmg=1;
-    s.dmg=dmg;s.ratio=d;s.t0=model.arrive(r);
-    s.p=P;s.q=Q;
-
-    if(dmg>0)counts[dmg]++;
-    if(dmg>=1)affected++;
-    if(dmg===4)collapsed++;  // 倒塌已计入 affected
-
-    // 热辐射引燃
-    if(m.flam && Q>m.ign && d<1.05 && dmg>=1){
-      s.burn=1;burning++;
-      if(burnIdx.length<1300)burnIdx.push(i);
-    }
-  }
-
-  // 火点写入
-  if(firePts){
-    const g=firePts.geometry;
-    const posA=g.attributes.position.array, aaA=g.attributes.aA.array;
-    for(let k=0;k<NF_SLOTS;k++){
-      posA[k*3+1]=-99999; aaA[k*3+2]=1e9;
-    }
-    for(let k=0;k<burnIdx.length&&k<NF_SLOTS;k++){
-      const idx=burnIdx[k], b=buildings[idx];
-      posA[k*3]=b.cx+(Math.random()-0.5)*b.hw*1.2;
-      posA[k*3+1]=b.baseY+b.h*0.72;
-      posA[k*3+2]=b.cz+(Math.random()-0.5)*b.hd*1.2;
-      aaA[k*3+2]=bState[idx].t0+0.6+Math.random()*3.0;
-    }
-    g.attributes.position.needsUpdate=true;
-    g.attributes.aA.needsUpdate=true;
-  }
-
-  window.__dmgCounts={counts,affected,collapsed,burning,Y:model.Y};
-  updateStats({counts,affected,collapsed,burning});
-}
-
-/* ------- 地表碳化 / 弹坑 ------- */
-function scorchGround(gzY){
-  const g=groundCanvas.getContext("2d");
-  const S=groundCanvas.width;
-  const toPx=(x,z)=>worldToTex(x,z,S);
-  const [px,py]=toPx(gz.x,gz.z);
-  const R=model.R;
-  // 焦化区（热辐射主区）
-  const rr=texRadius(Math.min(Math.max(R.th1*0.62,R.p5*0.95),DEM_HALF*0.8),S);
-  const grd=g.createRadialGradient(px,py,0,px,py,rr);
-  grd.addColorStop(0,"rgba(10,9,8,0.88)");
-  grd.addColorStop(0.35,"rgba(20,17,14,0.62)");
-  grd.addColorStop(0.72,"rgba(30,26,22,0.26)");
-  grd.addColorStop(1,"rgba(34,30,26,0)");
-  g.fillStyle=grd;g.beginPath();g.arc(px,py,rr,0,6.2832);g.fill();
-  groundTex.needsUpdate=true;
-}
-
-function makeCrater(gzY){
-  const pos=terrainMesh.geometry.attributes.position;
-  const R=model.R.crater, depth=R*0.28;
-  for(let i=0;i<pos.count;i++){
-    const vx=pos.getX(i), vz=pos.getZ(i);
-    const d=Math.hypot(vx-gz.x,vz-gz.z);
-    if(d<R*1.6){
-      const f=1-Math.min(d/(R*1.6),1);
-      pos.setY(i,pos.getY(i)-depth*Math.pow(f,0.7));
-    }
-  }
-  pos.needsUpdate=true;
-  terrainMesh.geometry.computeVertexNormals();
-}
-
-/* ------------------------- 每帧更新 ------------------------- */
-function updateEffects(dt){
-  if(!running)return;
-  tSim+=dt*speed;
-  const t=tSim, m=model, R=m.R;
-  const gzY=terrainHeight(gz.x,gz.z);
-
-  if(cloudPts)cloudU.uTime.value=t;
-
-  if(coreMesh){
-    coreMesh.material.uniforms.uTime.value=t;
-    const grow=clamp(t/0.55,0,1);
-    const rad=R.fire*(0.15+0.85*easeOut(grow))*(1+0.5*clamp(t/8,0,1));
-    coreMesh.scale.setScalar(Math.max(rad,1));
-    coreMesh.position.y=gzY+m.hob+Math.min(t,8)*R.fire*0.28;
-    const heat=Math.max(0,1-t/4.2);
-    coreMesh.material.uniforms.uHeat.value=heat*heat*0.7+0.3*heat;
-    coreMesh.visible=heat>0.004;
-    const glow=coreMesh.userData.glow;
-    if(glow){
-      glow.visible=heat>0.004;
-      glow.position.copy(coreMesh.position);
-      glow.scale.setScalar(Math.max(rad*2.4,R.fire*1.6));
-      glow.material.opacity=0.45*Math.pow(heat,1.8);
-      const c=clamp(heat,0,1);
-      glow.material.color.setRGB(1,0.55+0.35*c,0.20+0.45*c);
-    }
-    if(lightFlash){
-      lightFlash.position.set(gz.x,coreMesh.position.y,gz.z);
-      lightFlash.intensity=Math.pow(Math.max(0,1-t/2.0),2)*6e7;
-      lightFlash.distance=R.p5*2.2;
-    }
-  }
-
-  if(ringMesh){
-    const rNow=shockRadius(t);
-    ringMesh.scale.setScalar(Math.max(10,rNow));
-    ringMesh.material.uniforms.uA.value=Math.max(0,1-t/7)*0.9;
-    ringMesh.visible=rNow>5&&t<14;
-  }
-
-  if(dustPts){
-    const u=dustPts.material.uniforms;
-    u.uTime.value=t;
-    u.uR.value=Math.max(20,m.R.p2*1.05);
-    dustPts.visible=t<13;
-  }
-
-  if(firePts){
-    firePts.material.uniforms.uTime.value=t;
-    firePts.visible=t>0.8;
-  }
-
-  // 冲击波到达相机 -> 震动
-  if(!shook && model){
-    const cd=Math.hypot(camera.position.x-gz.x,camera.position.z-gz.z);
-    if(t>=model.arrive(cd)){shook=true;shakeAmp=clamp(160000/Math.max(cd,300),3,32);}
-  }
-  // 相机 tween
-  if(camTw){
-    camTw.t=Math.min(1,camTw.t+dt*0.5);
-    const e=easeOut(camTw.t);
-    camDist=lerp(camTw.d0,camTw.d1,e);
-    camPhi=lerp(camTw.p0,camTw.p1,e);
-    camTarget.y=lerp(camTw.t0,camTw.t1,e);
-    if(camTw.t>=1)camTw=null;
-  }
-  // 震动
-  if(shakeAmp>0.2){
-    camera.position.x+=(Math.random()-0.5)*shakeAmp;
-    camera.position.y+=(Math.random()-0.5)*shakeAmp;
-    camera.position.z+=(Math.random()-0.5)*shakeAmp;
-    shakeAmp*=Math.pow(0.10,dt);
-  }
-
-  updateBuildings(t);
-  updateClock(t);
-  if(t>75){ running=false; document.getElementById("fire").disabled=false; }
-}
-
-let shakeAmp=0, shook=false;
-function shockRadius(t){
-  // 反解：给定时间求冲击波前沿半径
-  const m=model;
-  let lo=1,hi=m.R.p1*1.8;
-  for(let i=0;i<26;i++){
-    const mid=(lo+hi)/2;
-    if(m.arrive(mid)<t)lo=mid;else hi=mid;
-  }
-  return lo;
-}
 
 /* ------- 建筑动画 ------- */
 const dummyM=new THREE.Matrix4(), tmpC=new THREE.Color();
@@ -5774,7 +5172,7 @@ function updateBuildings(t){
     dummy.scale.set(b.hw*2, Math.max(b.h*sc,0.6), b.hd*2);
     dummy.updateMatrix();
     instMesh.setMatrixAt(i,dummy.matrix);
-    // 颜色：受损变暗 + 焦黑
+    // 颜色：受损变暗
     const m=CFG.MAT[b.mat];
     tmpC.setHex(m.hex);
     const dark=1-(s.dmg>=4?0.62:s.dmg*0.13)-(s.burn?0.22:0);
@@ -5789,55 +5187,12 @@ function updateBuildings(t){
   }
 }
 
-/* ------------------------- UI ------------------------- */
-function currentY(){
-  const v=+document.getElementById("kt").value;
-  return 0.1*Math.pow(10,v/1000*4.699); // 0.1 ~ 5000 kt
-}
-function fmtKT(y){
-  if(y<1)return (y*1000).toFixed(0)+" t";
-  if(y<1000)return y.toFixed(y<10?1:0)+" kt";
-  return (y/1000).toFixed(2)+" Mt";
-}
-function updateStats(res){
-  const R=model.R;
-  const rows=[
-    ["#ff5a3c","火球半径",R.fire,"核心温度 10⁷ K"],
-    ["#ff9d4a","20 psi 超压",R.p20,"钢筋混凝土开始倒塌"],
-    ["#ffd34a","5 psi 超压",R.p5,"多层砖混结构倒塌"],
-    ["#8ee08a","1 psi 超压",R.p1,"玻璃破碎 / 轻损"],
-    ["#ff7ab0","三度烧伤",R.th3,"10 cal/cm² 裸露皮肤"],
-    ["#b48aff","500 rem 辐射",R.rad,"致死剂量(未屏蔽)"],
-  ];
-  if(R.crater>1)rows.push(["#7f8fa0","弹坑半径",R.crater,"地面爆"]);
-  document.getElementById("radii").innerHTML=rows.map(r=>
-    `<div class="radius-row"><span class="k"><i style="background:${r[0]}"></i>${r[1]}</span>
-     <span class="v" title="${r[3]}">${fmtM(r[2])}</span></div>`).join("");
-
-  const c=res.counts,total=c[1]+c[2]+c[3]+c[4]||1;
-  const items=[
-    ["#5ec8ff","轻度",c[1]],["#ffd34a","中度",c[2]],
-    ["#ff8a4a","重度",c[3]],["#ff4a3d","倒塌",c[4]]
-  ];
-  document.getElementById("dmgList").innerHTML=items.map(it=>
-    `<div class="dmg-row"><span style="width:26px">${it[1]}</span>
-      <span class="bar"><i style="width:${(it[2]/total*100).toFixed(1)}%;background:${it[0]}"></i></span>
-      <span class="n">${it[2]}</span></div>`).join("");
-  document.getElementById("affCount").textContent=res.affected;
-  document.getElementById("colCount").textContent=res.collapsed;
-}
 
 function updateClock(t){
   const c=document.getElementById("clock");
   c.textContent="T+"+(t<10?"0":"")+t.toFixed(1)+"s";
   let ph="";
-  if(activeScene==="nuclear"){
-    if(t<0.4)ph="光辐射闪光";
-    else if(t<1.6)ph="火球膨胀";
-    else if(t<6)ph="冲击波扩展";
-    else if(t<20)ph="烟云上升 / 火灾";
-    else ph="蘑菇云成形";
-  }else if(activeScene==="tsunami"){
+  if(activeScene==="tsunami"){
     const front=tsu.v*t;
     ph=front<2500?"波前生成":front<9000?"跨海传播":front<16000?"近岸推进":"淹没评估";
   }else if(activeScene==="typhoon"){
@@ -5857,7 +5212,6 @@ function setSpeed(s){
 function resetScene(){
   const sc=SCENES[activeScene];
   if(sc&&sc.reset)sc.reset();
-  clearEffects();
   running=false;tSim=0;
   document.getElementById("fire").disabled=false;
   document.getElementById("clock").textContent="T+00.0s";
@@ -5878,7 +5232,7 @@ function resetScene(){
   }
   instMesh.instanceMatrix.needsUpdate=true;
   if(instCol)instCol.needsUpdate=true;
-  // 重建地形高度（去掉弹坑）
+  // 还原地形高度
   const pos=terrainMesh.geometry.attributes.position;
   for(let i=0;i<pos.count;i++)pos.setY(i,grid[i]<1.0?-12:grid[i]);
   pos.needsUpdate=true;terrainMesh.geometry.computeVertexNormals();
@@ -5890,16 +5244,12 @@ function resetScene(){
   if(selMarker)selMarker.visible=true;
   if(tyPathLine)tyPathLine.visible=(activeScene==="typhoon");
   const h=document.getElementById("hint");if(h)h.style.opacity=1;
-  if(activeScene==="nuclear")camTween({dist:18000,ty:300,phi:0.60});
-  else camTween({dist:20000,ty:600,phi:0.70});
-  if(sc&&sc.preview)sc.preview();else updateStatsPreview();
+  camTween({dist:20000,ty:600,phi:0.70});
+  if(sc&&sc.preview)sc.preview();
 }
 
 /* ------- 交互 ------- */
 function initUI(){
-  const kt=document.getElementById("kt");
-  const hob=document.getElementById("hob");
-  const vis=document.getElementById("vis");
 
   // 场景切换
   document.querySelectorAll("#scenetabs button").forEach(btn=>btn.addEventListener("click",()=>{
@@ -5916,7 +5266,7 @@ function initUI(){
     if(selMarker)selMarker.visible=true;
     if(tyPathLine)tyPathLine.visible=(sc==="typhoon");
     if(def.preview)def.preview();
-    const pos={nuclear:gz,tsunami:tsu.origin,typhoon:{x:tyPath[0][0],z:tyPath[0][1]}}[sc];
+    const pos={tsunami:tsu.origin,typhoon:{x:tyPath[0][0],z:tyPath[0][1]}}[sc];
     if(selMarker)selMarker.position.set(pos.x,Math.max(terrainHeight(pos.x,pos.z),1)+4,pos.z);
     camTarget.set(pos.x,300,pos.z);
   }));
@@ -5925,14 +5275,11 @@ function initUI(){
     rotConvention=-rotConvention;
     document.getElementById("rotBtn").textContent=rotConvention===1?"旋转:场景":"旋转:相机";
     document.getElementById("hint").innerHTML=rotConvention===1
-      ?"左键拖拽旋转（场景跟随）· 滚轮缩放 · <b>点击地面</b> 移动爆心/震源/登陆点"
-      :"左键拖拽旋转（相机跟随）· 滚轮缩放 · <b>点击地面</b> 移动爆心/震源/登陆点";
+      ?"左键拖拽旋转（场景跟随）· 滚轮缩放 · <b>点击地面</b> 移动震源/登陆点"
+      :"左键拖拽旋转（相机跟随）· 滚轮缩放 · <b>点击地面</b> 移动震源/登陆点";
   });
 
   function refreshLabels(){
-    document.getElementById("ktVal").textContent=fmtKT(currentY());
-    document.getElementById("hobVal").textContent=Math.round(+hob.value)+" m";
-    document.getElementById("visVal").textContent=(+vis.value/100).toFixed(2);
     const tH=document.getElementById("tsuH"),tV=document.getElementById("tsuV"),tL=document.getElementById("tsuL");
     if(tH){document.getElementById("tsuHVal").textContent=tH.value+" m";
       document.getElementById("tsuVVal").textContent=tV.value+" m/s";
@@ -5952,7 +5299,7 @@ function initUI(){
     document.getElementById("pickTsu").classList.toggle("on",tsuPick);
     document.getElementById("hint").innerHTML=tsuPick
       ?"<b>请在地图上点击设置海啸震源</b>"
-      :"左键拖拽旋转 · 滚轮缩放 · <b>点击地面</b> 移动爆心/震源/登陆点";
+      :"左键拖拽旋转 · 滚轮缩放 · <b>点击地面</b> 移动震源/登陆点";
   });
   document.getElementById("tyApply").addEventListener("click",()=>{
     if(parseTyPath()){buildTyPathLine();updateTyStats();}
@@ -5963,40 +5310,15 @@ function initUI(){
     document.getElementById("pickLand").classList.toggle("on",tyPick);
     document.getElementById("hint").innerHTML=tyPick
       ?"<b>请在地图上点击设置台风登陆点</b>"
-      :"左键拖拽旋转 · 滚轮缩放 · <b>点击地面</b> 移动爆心/震源/登陆点";
+      :"左键拖拽旋转 · 滚轮缩放 · <b>点击地面</b> 移动震源/登陆点";
   });
 
-  kt.addEventListener("input",()=>{refreshLabels();updateStatsPreview();});
-  hob.addEventListener("input",()=>{
-    if(+hob.value>0)setBurstType("air");
-    refreshLabels();updateStatsPreview();
-  });
-  vis.addEventListener("input",refreshLabels);
-  document.querySelectorAll("[data-kt]").forEach(b=>b.addEventListener("click",()=>{
-    const y=+b.dataset.kt;
-    kt.value=Math.round(Math.log10(y/0.1)/4.699*1000);
-    refreshLabels();updateStatsPreview();
-  }));
-  document.getElementById("bAir").addEventListener("click",()=>{
-    setBurstType("air");
-    const y=currentY();
-    hob.value=Math.round(clamp(180*Math.pow(y,0.4),80,3000));
-    refreshLabels();updateStatsPreview();
-  });
-  document.getElementById("bSurf").addEventListener("click",()=>{
-    setBurstType("surf");hob.value=0;refreshLabels();updateStatsPreview();
-  });
-  document.getElementById("bOpt").addEventListener("click",()=>{
-    setBurstType("air");
-    hob.value=Math.round(clamp(optimalHOB(currentY()),80,3000));
-    refreshLabels();updateStatsPreview();
-  });
   document.getElementById("fire").addEventListener("click",startActive);
   document.getElementById("reset").addEventListener("click",resetScene);
   document.querySelectorAll("#time button[data-sp]").forEach(b=>b.addEventListener("click",()=>setSpeed(+b.dataset.sp)));
   document.querySelectorAll("#time button[data-view]").forEach(b=>b.addEventListener("click",()=>{
     if(b.dataset.view==="city") camTween({dist:18000,ty:300,phi:0.60});
-    else camTween({dist:Math.max(15000,cloudH*2.1),ty:Math.max(2600,cloudH*0.42),phi:0.72});
+    else camTween({dist:20000,ty:600,phi:0.72});
   }));
 
   // 图例
@@ -6018,21 +5340,11 @@ function initUI(){
   }).join("").replace(/#5f7near/g,"#5f7385");
 
   refreshLabels();
-  updateStatsPreview();
 }
 
-function setBurstType(t){
-  document.getElementById("bAir").classList.toggle("on",t==="air");
-  document.getElementById("bSurf").classList.toggle("on",t==="surf");
-}
 
-function updateStatsPreview(){
-  const Y=currentY(),hob=+document.getElementById("hob").value,vis=+document.getElementById("vis").value/100;
-  model=buildModel(Y,hob,vis);
-  updateStats({counts:{1:0,2:0,3:0,4:0},affected:0,collapsed:0});
-}
 
-/* ------- 爆心选择 ------- */
+/* ------- 事件点选择 ------- */
 const ray=new THREE.Raycaster();
 function pickGround(e){
   const rect=renderer.domElement.getBoundingClientRect();
@@ -6055,19 +5367,25 @@ function setGZ(x,z){
   }
 }
 
-function nuclearEnded(){return activeScene==="nuclear"&&tSim>75;}
 
 /* ------------------------- 主循环 ------------------------- */
 function animate(now){
   requestAnimationFrame(animate);
   const dt=Math.min((now-lastTime)/1000,0.05)||0;
   lastTime=now;
+  if(camTw){
+    camTw.t=Math.min(1,camTw.t+dt*0.5);
+    const e=easeOut(camTw.t);
+    camDist=lerp(camTw.d0,camTw.d1,e);
+    camPhi=lerp(camTw.p0,camTw.p1,e);
+    camTarget.y=lerp(camTw.t0,camTw.t1,e);
+    if(camTw.t>=1)camTw=null;
+  }
   applyCamera();
   if(running){
     const sc=SCENES[activeScene];
-    if(activeScene==="nuclear")updateEffects(dt);
-    else if(sc&&sc.update){tSim+=dt*speed;sc.update(dt,tSim);}
-    if(!nuclearEnded())updateBuildings(tSim);
+    if(sc&&sc.update){tSim+=dt*speed;sc.update(dt,tSim);}
+    updateBuildings(tSim);
     updateClock(tSim);
   }
   renderer.render(scene,camera);
@@ -6125,7 +5443,7 @@ async function boot(){
   buildWater();
   buildCity(D);
 
-  // 爆心标记
+  // 事件点标记
   const rg=new THREE.RingGeometry(38,52,64);rg.rotateX(-Math.PI/2);
   const rm=new THREE.MeshBasicMaterial({color:0xff6a3c,transparent:true,opacity:0.85,side:THREE.DoubleSide});
   selMarker=new THREE.Mesh(rg,rm);
@@ -6142,12 +5460,11 @@ async function boot(){
   addEventListener("resize",()=>{
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
     renderer.setSize(innerWidth,innerHeight);
-    if(cloudU.uScale)cloudU.uScale.value=innerHeight*0.9;
   });
 
   const b=document.getElementById("boot");
   b.style.opacity=0;setTimeout(()=>b.remove(),700);
-  window.__dbg={view:(d,phi,ty)=>{camTw=null;camDist=d;camPhi=phi;camTarget.set(gz.x,ty,gz.z);},cloud:()=>cloudPts,core:()=>coreMesh,renderer:()=>renderer,setT:v=>{tSim=v;},t:()=>tSim,grid:()=>grid,N:()=>N,HALF:()=>HALF,DEM_HALF:()=>DEM_HALF,CITY_HALF:()=>CITY_HALF,bil:(x,z)=>terrainHeight(x,z),terrain:()=>terrainMesh,water:()=>waterMesh,inst:()=>instMesh,
+  window.__dbg={view:(d,phi,ty)=>{camTw=null;camDist=d;camPhi=phi;camTarget.set(gz.x,ty,gz.z);},renderer:()=>renderer,setT:v=>{tSim=v;},t:()=>tSim,grid:()=>grid,N:()=>N,HALF:()=>HALF,DEM_HALF:()=>DEM_HALF,CITY_HALF:()=>CITY_HALF,bil:(x,z)=>terrainHeight(x,z),terrain:()=>terrainMesh,water:()=>waterMesh,inst:()=>instMesh,
     cam:()=>camera,scene:()=>scene};
   lastTime=performance.now();
   requestAnimationFrame(animate);
