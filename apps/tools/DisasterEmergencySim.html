@@ -114,10 +114,10 @@
 
 <div class="panel" id="ctrl">
   <h1><i></i>城市应急安全模拟器</h1>
-  <div class="sub">大连 · 扩大范围　<b>真实地形</b> DEM ｜ <b>建筑</b> OSM 实测轮廓</div>
+  <div class="sub">大连 · 扩大范围　<b>公开 DEM 地形</b> ｜ <b>建筑为虚拟程序化生成</b></div>
 
   <div class="scenetabs" id="scenetabs">
-    <button data-scene="nuclear" class="on">核爆炸</button>
+    <button data-scene="nuclear" class="on">爆炸</button>
     <button data-scene="tsunami">海 啸</button>
     <button data-scene="typhoon">台 风</button>
   </div>
@@ -4497,8 +4497,8 @@ void main() {
 <script>
 "use strict";
 /* ==================================================================
-   城市核爆炸效应模拟器
-   真实地形 (DEM 257×257, ~7.6km) + OSM 建筑轮廓 + 爆炸物理
+   城市爆炸效应模拟器
+   公开地形 DEM (257×257, ~7.6km) + 程序化虚拟建筑 + 爆炸物理
    ================================================================== */
 
 const CFG = {
@@ -4572,7 +4572,7 @@ function buildModel(Y, hob, vis){
     const g=r=>r>hob?Math.sqrt(r*r-hob*hob):0;
     R.th3=g(R.th3); R.th2=g(R.th2); R.th1=g(R.th1);
   }
-  // 早期核辐射 500 rem
+  // 早期辐射 500 rem
   R.rad = 280*Math.pow(Y,0.4)*(surface?1.15:1);
   // 弹坑(地面爆)
   R.crater = surface ? 55*Math.pow(Y,0.3) : 0;
@@ -4604,7 +4604,7 @@ function buildModel(Y, hob, vis){
 }
 
 /* ==================================================================
-   多场景引擎：核爆炸 / 海啸 / 台风
+   多场景引擎：爆炸 / 海啸 / 台风
    每个场景实现 start / update(dt,t) / reset / onPick(x,z) / 可选 preview
    ================================================================== */
 let activeScene="nuclear";
@@ -4613,9 +4613,9 @@ const SCENES={};
 /* 通用毁伤等级 -> 建筑缩放目标 */
 function dmgTarget(d){ return d>=4?0.14:d===3?0.52:d===2?0.86:d===1?0.98:1; }
 
-/* ---------- 场景一：核爆炸 ---------- */
+/* ---------- 场景一：爆炸 ---------- */
 SCENES.nuclear={
-  label:"核爆炸", startLabel:"起 爆", radiiTitle:"效 应 半 径",
+  label:"爆炸", startLabel:"起 爆", radiiTitle:"效 应 半 径",
   affLabel:"受影响建筑", colLabel:"其中倒塌",
   start(){ detonate(); },
   reset(){ clearEffects(); },
@@ -6159,5 +6159,10 @@ boot().catch(err=>{
   if(b)b.innerHTML='<div class="t" style="color:#ff8a6a">初始化失败: '+err.message+'</div>';
 });
 </script>
+<div id="disclaimer" style="position:fixed;right:12px;bottom:10px;z-index:30;max-width:380px;padding:9px 12px;border-radius:8px;background:rgba(10,14,19,.78);border:1px solid rgba(120,180,220,.18);backdrop-filter:blur(8px);font-size:10.5px;line-height:1.6;color:#9fb4c7;text-align:left;box-shadow:0 6px 24px rgba(0,0,0,.5)">
+  <div style="color:#cfe0ee;font-weight:600;margin-bottom:3px">免责声明</div>
+  本场景内所有建筑均为<b style="color:#cfe0ee">程序化虚拟生成</b>，不对应任何真实建筑；地形基于公开 DEM 数据，建筑轮廓基于 OpenStreetMap 数据加工。<br>
+  本项目仅用于应急安全科普与教学演示，灾害模型为工程近似算法，结果不具备专业研判效力，不可作为实际灾害处置或应急决策依据。
+</div>
 </body>
 </html>
